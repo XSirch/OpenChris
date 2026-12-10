@@ -17,7 +17,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import acoes, carteira, comparativo, cotacoes, custos, imposto, pluggy
 
-VERSAO = "painel-14"
+VERSAO = "painel-15"
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 ABAS = {"visao": ("/", "Visão geral"), "posicoes": ("/posicoes", "Posições"), "movimento": ("/movimento", "Movimento"),
         "imposto": ("/imposto", "Imposto"), "acoes": ("/acoes", "Ações")}
@@ -391,7 +391,15 @@ def create_app(config=None):
         p, historico = painel(), pluggy.historico()
         agora = datetime.now(pluggy.FUSO)
         cfg = carteira.carregar_config()
+        ano = None
+        if p and p.get("acoes"):
+            try:
+                comp = comparativo.garantir(acoes.lista(cfg), acoes.referencia(cfg))
+                ano = comparativo.no_ano(comp, {l["ticker"]: l["peso"] for l in p["acoes"]["linhas"]})
+            except Exception:
+                app.logger.exception("comparativo_falhou")
         corpo = para_json({
+            "comparativo": ano,
             "versao": VERSAO, "pregao": cotacoes.no_pregao(agora), "status": pluggy.status(),
             "proxima": pluggy.ultima_marca(agora) + timedelta(days=1), "configurada": pluggy.configurada(),
             "painel": {**p, "espelho": p["acoes"]} if p else p,  # "espelho": nome antigo, para o app já instalado

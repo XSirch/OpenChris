@@ -414,6 +414,14 @@ def test_comparativo_monta_as_series(tmp_path, monkeypatch):
     pou = d["series"]["Poupança"]
     assert pou[0] == 1 and 1 < pou[1] < pou[2] < 1.0062
     assert comparativo.velho({}, ["ITUB4"]) and comparativo.velho({"atualizado": "2026-01-07T10:00", "acoes": {}}, ["ITUB4"])
+    # app: mês a mês e acumulado no ano, a partir do último pregão do ano anterior
+    dados = {"referencia": "AUVP11", "datas": ["2025-12-30", "2026-01-30", "2026-02-27", "2026-03-02"],
+             "series": {"AUVP11": [1, 1.1, 1.21, 1.331], "Ibovespa": [1, 1, 1, 1], "CDI": [1, 1.01, 1.02, 1.03], "Poupança": [1, 1, 1, 1]},
+             "acoes": {"ITUB4": [10, 11, 11, 11], "PETR4": [10, 10, 12, None]}}
+    a = comparativo.no_ano(dados, {"ITUB4": .75, "PETR4": .25})
+    assert a["ano"] == 2026 and a["desde"] == "2025-12-30" and [m["mes"] for m in a["meses"]] == ["2026-01", "2026-02", "2026-03"]
+    assert a["meses"][0]["r"][0] == pytest.approx(.075) and a["meses"][0]["r"][1] == pytest.approx(.1)
+    assert a["total"][1] == pytest.approx(.331) and a["total"][0] == pytest.approx(.075 + .25 * .0) and comparativo.no_ano({}, {}) is None
 
 
 def test_relatorio_anual_do_imposto(tmp_path, monkeypatch):

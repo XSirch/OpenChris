@@ -146,6 +146,37 @@ def montar(tickers, referencia="AUVP11", hoje=None, baixar=_json):
             "acoes": acoes}
 
 
+def no_ano(dados, pesos):
+    """Para o app: rendimento de cada série mês a mês no ano corrente e o acumulado no ano.
+
+    Mesma conta do gráfico do site: a carteira-alvo é comprada com o peso alvo no último pregão do ano
+    anterior (ou no primeiro do histórico) e não é rebalanceada.
+    """
+    datas = (dados or {}).get("datas") or []
+    if not datas:
+        return None
+    ano = datas[-1][:4]
+    antes = [k for k, d in enumerate(datas) if d < f"{ano}-01-01"]
+    i0 = antes[-1] if antes else 0
+    ref = dados.get("referencia", "AUVP11")
+    acoes = [(pesos.get(t, 0) if pesos else 1, v) for t, v in dados.get("acoes", {}).items() if v[i0]]
+    soma = sum(p for p, _ in acoes)
+    carteira = [sum(p * (v[k] or v[i0]) / v[i0] for p, v in acoes) / soma if soma else None for k in range(len(datas))]
+    nomes = ["Carteira-alvo", ref, "Ibovespa", "CDI", "Poupança"]
+    series = [carteira] + [dados["series"].get(n) or [None] * len(datas) for n in nomes[1:]]
+
+    def rend(s, a, b):
+        return round(s[b] / s[a] - 1, 6) if s[a] and s[b] else None
+
+    fins = [k for k in range(i0, len(datas)) if datas[k][:4] == ano and (k == len(datas) - 1 or datas[k + 1][:7] != datas[k][:7])]
+    meses, inicio = [], i0
+    for k in fins:
+        meses.append({"mes": datas[k][:7], "r": [rend(s, inicio, k) for s in series]})
+        inicio = k
+    return {"ano": int(ano), "desde": datas[i0], "ate": datas[-1], "referencia": ref, "series": nomes,
+            "meses": meses, "total": [rend(s, i0, len(datas) - 1) for s in series]}
+
+
 def atualizar(tickers, referencia="AUVP11"):
     if not _rodando.acquire(blocking=False):
         return None
