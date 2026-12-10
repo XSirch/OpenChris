@@ -243,11 +243,14 @@ def test_prejuizo_a_compensar_por_grupo():
     assert so_perda["total"] == 121 and so_perda["meses"][0]["saldo"] == 21
 
 
-def test_registro_de_vendas_pelo_site_e_pelo_app(tmp_path, monkeypatch):
+def test_vendas_no_site_e_no_app(tmp_path, monkeypatch):
+    """As vendas entram pela Pluggy; o site e o app só mostram e removem."""
     monkeypatch.setenv("OPENCHRIS_STATE", str(tmp_path))
     monkeypatch.delenv("PLUGGY_CLIENT_ID", raising=False)
     (tmp_path / "carteira.json").write_text(json.dumps(CFG), encoding="utf-8")
     pluggy.gravar(tmp_path / "pluggy_raw.json", raw())
+    pluggy.gravar(tmp_path / "vendas.json", [{"id": "a1b2c3d4", "data": "2026-12-04", "ticker": "ITUB4", "instituicao": "Nubank",
+                                              "quantidade": 10, "preco": 35.5, "preco_medio": 40, "custos": 0}])
     app = create_app({"OWNER_PASSWORD": "senha-de-teste-123", "SESSION_COOKIE_SECURE": False, "TESTING": True,
                       "APP_TOKEN": TOKEN})
     client = app.test_client()
@@ -256,18 +259,16 @@ def test_registro_de_vendas_pelo_site_e_pelo_app(tmp_path, monkeypatch):
     client.post("/login", data={"password": "senha-de-teste-123", "csrf_token": "x"})
     with client.session_transaction() as s:
         csrf = s["csrf"]
-    r = client.post("/imposto/vendas", data={"csrf_token": csrf, "data": "2026-12-04", "ticker": "itub4",
-                                              "instituicao": "Nubank", "quantidade": "10", "preco": "35,50"})
-    assert r.status_code == 303
     pagina = client.get("/imposto").get_data(as_text=True)
     assert "ITUB4" in pagina and "R$ 45,00" in pagina  # prejuízo de 10 × (35,50 − 40)
+    assert 'id="form-venda"' not in pagina
+    assert client.post("/imposto/vendas", data={"csrf_token": csrf}).status_code in (404, 405)
     auth = {"Authorization": f"Bearer {TOKEN}"}
     primeira = client.get("/api/painel", headers=auth)
     ir = primeira.get_json()["painel"]["imposto"]
     assert ir["total"] == 45 and ir["vendas"][0]["preco_medio"] == 40
     assert client.get("/api/painel", headers={**auth, "If-None-Match": primeira.headers["ETag"]}).status_code == 304
-    r = client.post("/api/vendas", headers=auth, json={"data": "2026-12-04", "ticker": "ZZZZ3", "quantidade": 1, "preco": 1})
-    assert r.status_code == 400 and "preço médio" in r.get_json()["erro"]
+    assert client.post("/api/vendas", headers=auth, json={}).status_code in (404, 405)
     r = client.post(f"/api/vendas/{ir['vendas'][0]['id']}/remover", headers=auth)
     assert r.get_json()["painel"]["imposto"]["total"] == 0
 
@@ -303,12 +304,10 @@ def test_preco_medio_automatico(tmp_path, monkeypatch):
     assert custos.sem_pendentes_liquidadas(cfg, livro)["compras_pendentes"] == []
     p = carteira.montar(dia3, custos.sem_pendentes_liquidadas(cfg, livro), date(2026, 12, 9), precos=custos.precos(livro))
     assert next(a for a in p["rv"] if a["ticker"] == "ITUB4")["preco_medio"] == pytest.approx(43)
-    # Registrar pelo site a mesma venda confirma a detectada em vez de duplicar
-    imposto.registrar({"data": "2026-12-09", "ticker": "HGLG11", "quantidade": 2, "preco": 140, "preco_medio": 150})
-    assert sum(v["ticker"] == "HGLG11" for v in imposto.carregar()) == 1
-    # Ao contrário: a venda lançada pela nota antes de a Pluggy mostrar não ganha uma cópia estimada
-    nota = imposto.registrar({"data": "2026-12-10", "ticker": "ITUB4", "instituicao": "Nubank", "quantidade": 20,
-                              "preco": 45, "preco_medio": 43})
+    # Venda lançada antes pela nota (vendas antigas do arquivo) não ganha uma cópia estimada quando a Pluggy a mostra
+    nota = {"id": "n0ta0001", "data": "2026-12-10", "ticker": "ITUB4", "instituicao": "Nubank", "quantidade": 20,
+            "preco": 45, "preco_medio": 43, "custos": 0}
+    pluggy.gravar(imposto.arquivo(), imposto.carregar() + [nota])
     dia4 = json.loads(json.dumps(dia3))
     dia4["items"][0]["investments"][0]["quantity"] = 50
     op = custos.reconciliar(dia4, cfg, date(2026, 12, 11))[0]

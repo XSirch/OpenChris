@@ -14,7 +14,6 @@ Regras usadas (Receita Federal, renda variável no mercado à vista):
 """
 import json
 import re
-import secrets
 from collections import defaultdict
 from datetime import date
 
@@ -39,24 +38,6 @@ def carregar():
         return json.loads(arquivo().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-
-
-def registrar(venda):
-    """Uma venda já detectada pela Pluggy (mesmo ticker e quantidade, até 10 dias) é confirmada, não duplicada."""
-    vendas = carregar()
-    for v in vendas:
-        if (v.get("estimado") and v["ticker"] == venda["ticker"] and abs(float(v["quantidade"]) - venda["quantidade"]) < 1e-9
-                and abs((date.fromisoformat(v["data"]) - date.fromisoformat(venda["data"])).days) <= 10):
-            v.update(venda, estimado=False, obs="detectada na Pluggy e confirmada pela nota")
-            pluggy.gravar(arquivo(), vendas)
-            from . import custos  # o livro de preço médio acompanha o preço confirmado
-            livro = custos.carregar()
-            if livro and any(o["id"] == v["id"] for o in livro["operacoes"]):
-                custos.corrigir(v["id"], venda["preco"], date.fromisoformat(venda["data"]))
-            return v
-    venda = dict(venda, id=secrets.token_hex(4))
-    pluggy.gravar(arquivo(), vendas + [venda])
-    return venda
 
 
 def registrada(ticker, instituicao, quantidade, quando, ligadas=()):

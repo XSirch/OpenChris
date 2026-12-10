@@ -29,11 +29,9 @@ O painel é um site em Python (Flask), sem banco de dados, protegido por senha, 
 
 ### Imposto (`/imposto`)
 
-- **Registrar venda:** informe data, ativo, quantidade e preço. O preço médio vem do livro de compras; o resultado entra no cálculo do mês.
+- **Vendas:** entram sozinhas quando a Pluggy mostra a posição diminuindo, com o preço de fechamento como estimativa e o preço médio do livro de compras. Confirme o preço pela nota de corretagem em **Posições** (Operações); **Remover** tira uma venda errada.
 - **Mês a mês:** vendas, lucro ou prejuízo, prejuízo acumulado a compensar e imposto devido, separados em ações, day trade e FIIs. Vendas de ações até R$ 20 mil no mês ficam isentas.
 - **Relatório do ano** (`/imposto/ano`): o quadro de renda variável mês a mês, os DARFs, as vendas do ano e os Bens e Direitos em 31/12, com o texto de discriminação pronto para a declaração. Dá para imprimir, salvar em PDF ou baixar em planilha (`/imposto/ano.csv`).
-
-Vendas que a Pluggy detecta sozinha também entram; registrar pelo site a mesma venda confirma a detectada em vez de duplicar.
 
 ### Ações (`/acoes`)
 
@@ -135,6 +133,6 @@ Com `OPENCHRIS_APP_TOKEN` definido, o servidor liga as rotas abaixo, usadas por 
 | `GET /api/painel` | O painel inteiro em JSON (com ETag). |
 | `POST /api/atualizar` | Busca os dados na Pluggy e as cotações agora. |
 | `GET /api/acoes?aporte=1000,00` | O plano da aba Ações para um aporte. |
-| `POST /api/vendas`, `POST /api/vendas/<id>/remover` | Registra ou remove uma venda da aba Imposto. |
+| `POST /api/vendas/<id>/remover` | Remove uma venda da aba Imposto. |
 
 `/api/espelho` e o campo `espelho` do painel são os nomes antigos da aba Ações, mantidos para versões antigas do app.

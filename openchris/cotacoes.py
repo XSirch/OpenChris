@@ -4,7 +4,6 @@ Fonte: endpoint público de gráficos do Yahoo Finance (não oficial, sem chave)
 o painel continua com o preço de fechamento informado pela Pluggy.
 """
 import json
-import re
 import logging
 import threading
 import urllib.parse
@@ -77,33 +76,6 @@ def completar(tickers):
     if obtidas:
         pluggy.gravar(arquivo(), {**carregar(), **obtidas})
     return obtidas
-
-
-BUSCA = "https://query2.finance.yahoo.com/v1/finance/search?q={}&quotesCount=10&newsCount=0&listsCount=0"
-_buscas = {}
-
-
-def buscar(termo):
-    """Ativos da B3 cujo código ou nome combina com o termo, pela busca do Yahoo. Guarda as respostas."""
-    termo = " ".join(str(termo).split())[:30]
-    if len(termo) < 2:
-        return []
-    chave = termo.lower()
-    if chave in _buscas:
-        return _buscas[chave]
-    pedido = urllib.request.Request(BUSCA.format(urllib.parse.quote(termo)), headers={"User-Agent": "Mozilla/5.0"})
-    try:
-        with urllib.request.urlopen(pedido, timeout=5) as resposta:
-            achados = json.loads(resposta.read().decode()).get("quotes", [])
-    except Exception as falha:
-        log.warning("busca_indisponivel motivo=%s", type(falha).__name__)
-        return []
-    ativos = [{"t": q["symbol"][:-3], "n": (q.get("longname") or q.get("shortname") or "").strip()}
-              for q in achados if re.fullmatch(r"[A-Z0-9]{4}\d{1,2}\.SA", str(q.get("symbol", "")))]
-    if len(_buscas) > 500:
-        _buscas.clear()
-    _buscas[chave] = ativos
-    return ativos
 
 
 def no_pregao(agora):

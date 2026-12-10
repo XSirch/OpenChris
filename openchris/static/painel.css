@@ -218,34 +218,10 @@ mark { background: color-mix(in oklab, var(--color-accent) 30%, transparent); co
 .ajuda { min-height: 1lh; font-size: var(--text-xs); color: var(--color-muted); }
 .ajuda.erro { color: var(--color-loss); }
 .prefixo { position: relative; display: grid; min-width: 0; }
-.prefixo input, .combo-caixa input { width: 100%; min-width: 0; }
+.prefixo input { width: 100%; min-width: 0; }
 .formulario > * { min-width: 0; }
 .prefixo > span { position: absolute; inset-block: 0; left: var(--space-sm); display: flex; align-items: center; color: var(--color-muted); pointer-events: none; }
 .prefixo input { padding-left: calc(var(--space-sm) + 2.1ch); text-align: right; }
-.combo label { color: var(--color-ink-2); }
-.combo-caixa { position: relative; display: grid; }
-.combo-caixa input { text-transform: uppercase; letter-spacing: 0; }
-.combo-caixa input::placeholder { text-transform: none; }
-.combo-giro { position: absolute; right: var(--space-sm); top: calc(50% - 8px); width: 16px; height: 16px; border: 2px solid var(--color-rule-2); border-top-color: var(--color-accent); border-radius: 50%; opacity: 0; transition: opacity var(--dur-short) var(--ease-out); }
-.combo[data-buscando] .combo-giro { opacity: 1; animation: gira .7s linear infinite; }
-#sugestoes { position: absolute; z-index: 5; top: calc(100% + var(--space-xs)); right: 0; width: max(100%, 300px); max-height: 280px; overflow-y: auto; margin: 0; padding: var(--space-xs); list-style: none; background: var(--color-paper-3); border: 1px solid var(--color-rule-2); border-radius: var(--radius-ctl); transform-origin: top; animation: abrir var(--dur-short) var(--ease-out); }
-#sugestoes li { display: grid; grid-template-columns: 1fr auto; gap: var(--space-3xs) var(--space-sm); align-items: baseline; padding: var(--space-sm); border-radius: calc(var(--radius-ctl) - 4px); cursor: pointer; color: var(--color-ink-2); transition: background-color var(--dur-short) var(--ease-out); }
-#sugestoes li b { color: var(--color-ink); font-variant-numeric: tabular-nums; }
-#sugestoes li small { color: var(--color-muted); font-size: var(--text-xs); white-space: nowrap; }
-#sugestoes li small.tem { color: var(--color-accent); }
-#sugestoes li span { grid-column: 1 / -1; grid-row: 2; font-size: var(--text-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#sugestoes li[aria-selected="true"], #sugestoes li:hover { background: var(--color-paper-2); }
-#sugestoes li mark { background: none; color: var(--color-accent); }
-#sugestoes li.vazio { display: block; cursor: default; color: var(--color-muted); }
-.ajuda button { padding: 0; border: 0; background: none; color: var(--color-accent); font: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
-.ajuda button:hover { color: var(--color-ink); }
-.ajuda button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 4px; }
-.campo input.preenchido { animation: piscar .6s var(--ease-out); }
-@keyframes abrir { from { opacity: 0; transform: scaleY(.96); } }
-@keyframes piscar { from { border-color: var(--color-accent); } }
-@media (prefers-reduced-motion: reduce) { #sugestoes, .campo input.preenchido { animation: none; } .combo[data-buscando] .combo-giro { animation: none; } }
-.previa { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; padding: var(--space-sm) var(--space-md); border-radius: var(--radius-ctl); background: var(--color-paper); border: 1px dashed var(--color-rule-2); font-size: var(--text-sm); color: var(--color-ink-2); }
-.previa b { font-size: var(--text-lg); font-variant-numeric: tabular-nums; transition: color var(--dur-short) var(--ease-out); }
 .formulario .btn--cheio { grid-column: 1 / -1; min-height: 44px; }
 tr.nova { animation: nova 1.6s var(--ease-out); }
 @keyframes nova { from { background: color-mix(in oklab, var(--color-accent) 16%, transparent); } }

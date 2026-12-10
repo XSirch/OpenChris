@@ -4,7 +4,6 @@ import hmac
 import io
 import json
 import os
-import re
 import secrets
 import time
 from collections import OrderedDict, defaultdict
@@ -12,13 +11,13 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from threading import Lock
 
-from markupsafe import Markup, escape
+from markupsafe import Markup
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import acoes, carteira, comparativo, cotacoes, custos, imposto, pluggy
 
-VERSAO = "painel-13"
+VERSAO = "painel-14"
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 ABAS = {"visao": ("/", "Visão geral"), "posicoes": ("/posicoes", "Posições"), "movimento": ("/movimento", "Movimento"),
         "imposto": ("/imposto", "Imposto"), "acoes": ("/acoes", "Ações")}
@@ -242,52 +241,6 @@ def decimal_br(texto, campo, obrigatorio=True):
     return valor
 
 
-def ler_venda(form, cfg, hoje):
-    tk = (form.get("ticker") or "").strip().upper()
-    if not re.fullmatch(r"[A-Z0-9]{4,7}", tk):
-        raise ValueError("Ticker inválido.")
-    texto = str(form.get("data") or "").strip()
-    try:
-        quando = (datetime.strptime(texto, "%d/%m/%Y").date() if re.fullmatch(r"\d{2}/\d{2}/\d{4}", texto)
-                  else date.fromisoformat(texto))
-    except ValueError:
-        raise ValueError("Informe a data da venda.") from None
-    if quando > hoje:
-        raise ValueError("A data da venda está no futuro.")
-    qtd = form.get("quantidade")
-    if isinstance(qtd, str) and re.fullmatch(r"\d{1,3}(\.\d{3})+", qtd.strip()):
-        qtd = qtd.replace(".", "")  # 1.200 é mil e duzentas, não 1,2
-    qtd, preco = decimal_br(qtd, "a quantidade"), decimal_br(form.get("preco"), "o preço de venda")
-    if not qtd or not preco:
-        raise ValueError("Quantidade e preço precisam ser maiores que zero.")
-    inst = (form.get("instituicao") or "").strip()[:60]
-    medio = (decimal_br(form.get("preco_medio"), "o preço médio", obrigatorio=False)
-             or custos.precos(custos.carregar()).get(tk) or imposto.preco_medio(cfg, tk, inst))
-    if not medio:
-        raise ValueError(f"Não há preço médio de {tk} em carteira.json: informe o preço médio.")
-    grupo = form.get("grupo") or ""
-    venda = {"data": quando.isoformat(), "ticker": tk, "instituicao": inst, "quantidade": qtd, "preco": preco,
-             "preco_medio": medio, "custos": decimal_br(form.get("custos"), "os custos", obrigatorio=False) or 0,
-             "day_trade": form.get("day_trade") == "1"}
-    if grupo in imposto.GRUPOS or grupo == imposto.FORA:
-        venda["grupo"] = grupo
-    return venda
-
-
-def ativos_da_carteira(p):
-    """Posições de bolsa somadas por ticker, para a busca do formulário de venda."""
-    por_ticker = {}
-    for a in p["rv"]:
-        item = por_ticker.setdefault(a["ticker"], {"t": a["ticker"], "q": 0, "pm": a["preco_medio"], "p": a["preco"],
-                                                   "i": a["instituicao"], "c": a["classe"]})
-        item["q"] += a["quantidade"] or 0
-        if (a["quantidade"] or 0) > (item.get("_maior") or 0):
-            item.update(i=a["instituicao"], _maior=a["quantidade"])
-    for item in por_ticker.values():
-        item.pop("_maior", None)
-    return sorted(por_ticker.values(), key=lambda x: x["t"])
-
-
 def para_json(valor):
     """Datas em ISO e tuplas em listas, para o app Android."""
     if isinstance(valor, dict):
@@ -463,15 +416,6 @@ def create_app(config=None):
         cotacoes.atualizar()
         return resposta_api() if not erro else (jsonify(erro=erro), 502)
 
-    @app.post("/api/vendas")
-    def api_vendas():
-        try:
-            imposto.registrar(ler_venda(request.get_json(silent=True) or {}, carteira.carregar_config(),
-                                        datetime.now(pluggy.FUSO).date()))
-        except ValueError as e:
-            return jsonify(erro=str(e)), 400
-        return resposta_api()
-
     @app.post("/api/vendas/<ident>/remover")
     def api_vendas_remover(ident):
         imposto.remover(ident)
@@ -505,9 +449,7 @@ def create_app(config=None):
 
     @app.get("/imposto")
     def imposto_pagina():
-        p = painel()
-        return pagina("imposto", hoje=datetime.now(pluggy.FUSO).date(), grupos=imposto.GRUPOS,
-                      erro=session.pop("erro_venda", None), ativos=ativos_da_carteira(p) if p else [])
+        return pagina("imposto")
 
     def relatorio_anual():
         """(relatório do ano pedido, anos disponíveis); o ano fora da lista vira o atual."""
@@ -561,19 +503,6 @@ def create_app(config=None):
     def espelho_antigo():
         """Endereço antigo da aba Ações."""
         return redirect(url_for("acoes_pagina", **request.args), code=301)
-
-    @app.get("/imposto/ativos")
-    def ativos_busca():
-        """Ativos da B3 para a busca do formulário de venda (os da carteira o navegador já tem)."""
-        return jsonify(ativos=cotacoes.buscar(request.args.get("q", "")))
-
-    @app.post("/imposto/vendas")
-    def imposto_registrar():
-        try:
-            imposto.registrar(ler_venda(request.form, carteira.carregar_config(), datetime.now(pluggy.FUSO).date()))
-        except ValueError as e:
-            session["erro_venda"] = str(e)
-        return redirect(url_for("imposto_pagina") + "#vendas", code=303)
 
     @app.post("/posicoes/operacoes/<ident>")
     def corrigir_operacao(ident):
