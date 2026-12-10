@@ -27,10 +27,85 @@ APLICACAO = {"Investments", "Fixed income", "Variable income", "Mutual funds"}
 TIPO_CONTA = {"CHECKING_ACCOUNT": "Conta corrente", "SAVINGS_ACCOUNT": "Poupança", "CREDIT_CARD": "Cartão"}
 
 
+OBRIGATORIAS = ("metas", "rf_indexadores", "rf_indexador_por_ticker", "classe_por_ticker", "categorias_internas",
+                "reserva", "precos_medios")
+GUARDAR = 30  # versões anteriores mantidas em carteira-versoes/
+
+
+def arquivo_config():
+    return Path(os.getenv("OPENCHRIS_STATE", "instance")) / "carteira.json"
+
+
+def origem_config():
+    """De onde vem a carteira em uso: servidor (arquivo salvo), ambiente, local ou exemplo."""
+    f = arquivo_config()
+    if f.exists():
+        return {"fonte": "servidor", "salva_em": datetime.fromtimestamp(f.stat().st_mtime).astimezone()}
+    if os.getenv("OPENCHRIS_CARTEIRA", "").strip():
+        return {"fonte": "ambiente", "salva_em": None}
+    return {"fonte": "local" if CONFIG_LOCAL.exists() else "exemplo", "salva_em": None}
+
+
+def validar_config(cfg):
+    """Erro em texto, ou None se a carteira pode ser usada."""
+    if not isinstance(cfg, dict):
+        return "A carteira precisa ser um objeto JSON."
+    faltam = [k for k in OBRIGATORIAS if k not in cfg]
+    if faltam:
+        return f"Faltam campos: {', '.join(faltam)}."
+    if not isinstance(cfg["reserva"], dict) or "regras" not in cfg["reserva"]:
+        return "reserva precisa ter regras."
+    acoes_cfg = cfg.get("acoes")
+    if acoes_cfg is not None:
+        if not isinstance(acoes_cfg, dict) or not isinstance(acoes_cfg.get("ativos", []), list):
+            return "acoes.ativos precisa ser uma lista de tickers."
+    for t, n in (cfg.get("notas_auvp") or {}).items():
+        if not isinstance(n, (int, float)) or isinstance(n, bool):
+            return f"A nota de {t} não é um número."
+    return None
+
+
+def salvar_config(cfg):
+    """Grava a carteira na pasta de estado, guardando a versão anterior. Devolve o erro ou None."""
+    erro = validar_config(cfg)
+    if erro:
+        return erro
+    f = arquivo_config()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    if f.exists():
+        pasta = f.parent / "carteira-versoes"
+        pasta.mkdir(exist_ok=True)
+        (pasta / f"carteira-{datetime.now():%Y%m%dT%H%M%S%f}.json").write_bytes(f.read_bytes())
+        for velho in sorted(pasta.glob("carteira-*.json"))[:-GUARDAR]:
+            velho.unlink()
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(f)
+    return None
+
+
+def versoes_config():
+    pasta = arquivo_config().parent / "carteira-versoes"
+    return sorted(pasta.glob("carteira-*.json")) if pasta.exists() else []
+
+
+def desfazer_config():
+    """Volta para a versão salva antes da atual. Devolve o erro ou None."""
+    versoes = versoes_config()
+    if not versoes:
+        return "Não há versão anterior para voltar."
+    ultima = versoes[-1]
+    tmp = arquivo_config().with_suffix(".tmp")
+    tmp.write_bytes(ultima.read_bytes())
+    tmp.replace(arquivo_config())
+    ultima.unlink()
+    return None
+
+
 def carregar_config():
     """Os dados da carteira, do mais específico para o exemplo do pacote.
 
-    1. carteira.json na pasta de estado (editado no servidor, sem novo deploy);
+    1. carteira.json na pasta de estado (salvo pelo site ou por tools/enviar_carteira.py, sem novo deploy);
     2. a variável OPENCHRIS_CARTEIRA, com o JSON ou o JSON comprimido em gzip e base64 (EasyPanel);
     3. openchris/carteira.local.json, fora do Git (uso local e o compose gerado por tools/export_compose.py);
     4. openchris/carteira.json, o exemplo público, sem dados pessoais.

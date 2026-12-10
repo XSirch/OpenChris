@@ -4,7 +4,7 @@
 <h1 class="visually-hidden">Carteira de ações</h1>
 {% set e = plano %}
 {% if not e %}
-<section class="painel"><h2>Carteira de ações</h2><p class="nota">Defina a carteira-alvo em carteira.json, no bloco "acoes" (lista "ativos").</p></section>
+<section class="painel"><h2>Carteira de ações</h2><p class="nota"><a class="btn" href="/acoes/carteira">Definir a carteira-alvo</a></p></section>
 {% else %}
 <div class="heroi">
   <section class="painel acoes-topo" aria-labelledby="t-ader">
@@ -20,19 +20,20 @@
           <li>O aporte vai para as que estão mais abaixo do peso; nada precisa ser vendido para rebalancear.</li>
           <li>O que está em ações nacionais e não faz parte da lista é vendido quando a cotação chega ao seu preço médio, depois de {{ e.prazo_meses }} meses ou na hora, se você marcou a venda como decidida. O prejuízo vai para a aba Imposto e abate o IR.</li>
           <li>Venda de ação com lucro só é sugerida enquanto as vendas de ações do mês ficam abaixo de R$ 20 mil. As ordens são suas, na corretora.</li>
-          <li>A lista fica em carteira.json, no bloco "acoes" (ativos e vender).</li>
+          <li>A lista e as notas se editam em <a href="/acoes/carteira">Editar carteira-alvo</a>; vale na hora, sem novo deploy.</li>
         </ul>
       </details>
     </div>
   </section>
   <dl class="faixa" style="grid-template-columns:1fr">
-    <div><dt>Carteira-alvo</dt><dd>{{ e.linhas|length }} ações</dd><dd>definida em {{ e.definida_em|data }}</dd></div>
+    <div><dt>Carteira-alvo</dt><dd>{{ e.linhas|length }} ações</dd><dd>definida em {{ e.definida_em|data }} · <a href="/acoes/carteira">editar</a></dd></div>
     <div><dt>Saindo da carteira</dt><dd>{{ e.saindo|length }} {{ 'ativo' if e.saindo|length == 1 else 'ativos' }}</dd><dd>{{ e.saindo|selectattr('situacao', 'equalto', 'aguardando')|list|length }} aguardando o preço médio</dd></div>
     <div><dt>Vendas de ações no mês</dt><dd>{{ e.vendas_mes|din }}</dd>
       <dd><span class="trilho" role="img" aria-label="{{ (e.vendas_mes / e.teto)|pct(0) }} do teto de isenção"><span style="--p:{{ '%.4f'|format([e.vendas_mes / e.teto, 1]|min) }}"></span></span>de {{ e.teto|din }} isentos</dd></div>
   </dl>
 </div>
 
+{% if salvo %}<p class="aviso" role="status">{{ salvo }}</p>{% endif %}
 {% for a in e.avisos if a not in p.avisos %}<p class="aviso">{{ a }}</p>{% endfor %}
 {% if e.sem_nota %}<p class="aviso">Sem nota AUVP: {{ e.sem_nota|join(', ') }}. Até a nota entrar em notas_auvp, o peso delas usa a média das outras.</p>{% endif %}
 

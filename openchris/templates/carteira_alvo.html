@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block titulo %}Carteira-alvo{% endblock %}
+{% block conteudo %}
+<h1 class="visually-hidden">Editar a carteira-alvo de ações</h1>
+<div class="painel-topo"><p class="nota"><a href="/acoes">← Ações</a></p></div>
+{% if erro %}<p class="aviso" role="alert">{{ erro }}</p>{% endif %}
+{% if salvo %}<p class="aviso" role="status">{{ salvo }}</p>{% endif %}
+<section class="painel" aria-labelledby="t-alvo">
+  <h2 id="t-alvo">Carteira-alvo</h2>
+  <p class="nota" style="max-width:68ch;margin-bottom:var(--space-md)">Uma ação por linha, com a nota do Diagrama do Cerrado depois do ticker (ex.: <code>ITUB4 11</code>). O peso de cada uma é a nota dividida pela soma das notas; nota zero ou negativa dá peso zero. Salvar grava no servidor e vale na hora, no site e no app, sem mexer no EasyPanel.</p>
+  <form method="post" action="/acoes/carteira" class="formulario" id="form-carteira">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="campo">Ações e notas
+      <textarea name="alvo" spellcheck="false" autocapitalize="characters" required>{{ alvo }}</textarea>
+      <span class="ajuda">Ticker novo é conferido na cotação da B3 antes de salvar.</span></label>
+    <label class="campo">Vendas decididas
+      <textarea name="vender" spellcheck="false" autocapitalize="characters">{{ vender }}</textarea>
+      <span class="ajuda">Ações fora do alvo que você quer vender já, sem esperar o preço médio.</span></label>
+    <button class="btn btn--cheio">Salvar carteira-alvo</button>
+  </form>
+</section>
+<section class="painel" aria-labelledby="t-origem">
+  <h2 id="t-origem">De onde vem a carteira</h2>
+  <p class="nota">
+  {% if origem.fonte == 'servidor' %}Salva no servidor em {{ origem.salva_em.strftime('%d/%m/%Y às %H:%M') }}. A variável OPENCHRIS_CARTEIRA do EasyPanel só é usada se este arquivo sumir.
+  {% elif origem.fonte == 'ambiente' %}Da variável OPENCHRIS_CARTEIRA do EasyPanel. Ao salvar aqui, o servidor passa a usar a cópia salva e a variável vira só o ponto de partida.
+  {% else %}Do arquivo da instalação ({{ origem.fonte }}). Ao salvar aqui, o servidor passa a usar a cópia salva.{% endif %}
+  {% if versoes %}Há {{ versoes }} {{ 'versão anterior guardada' if versoes == 1 else 'versões anteriores guardadas' }}.{% endif %}</p>
+  {% if versoes %}
+  <form method="post" action="/acoes/carteira/desfazer" style="margin-top:var(--space-md)">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <button class="btn">Voltar para a versão anterior</button>
+  </form>
+  {% endif %}
+</section>
+{% endblock %}

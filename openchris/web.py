@@ -1,9 +1,11 @@
+import copy
 import csv
 import hashlib
 import hmac
 import io
 import json
 import os
+import re
 import secrets
 import time
 from collections import OrderedDict, defaultdict
@@ -17,7 +19,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import acoes, carteira, comparativo, cotacoes, custos, imposto, pluggy
 
-VERSAO = "painel-15"
+VERSAO = "painel-16"
+TICKER = re.compile(r"[A-Z]{4}\d{1,2}")
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 ABAS = {"visao": ("/", "Visão geral"), "posicoes": ("/posicoes", "Posições"), "movimento": ("/movimento", "Movimento"),
         "imposto": ("/imposto", "Imposto"), "acoes": ("/acoes", "Ações")}
@@ -443,6 +446,86 @@ def create_app(config=None):
         plano = para_json(plano_acoes(p, cache["cfg"], datetime.now(pluggy.FUSO).date(), aporte))
         return jsonify(acoes=plano, espelho=plano)
 
+    @app.get("/api/carteira")
+    def api_carteira():
+        """A carteira em uso e de onde ela veio (para tools/enviar_carteira.py comparar antes de enviar)."""
+        return jsonify(carteira=carteira.carregar_config(), origem=para_json(carteira.origem_config()))
+
+    @app.post("/api/carteira")
+    def api_carteira_salvar():
+        """Substitui a carteira inteira pelo JSON enviado, sem novo deploy."""
+        cfg = request.get_json(silent=True)
+        erro = carteira.salvar_config(cfg)
+        if erro:
+            return jsonify(erro=erro), 400
+        return jsonify(ok=True, origem=para_json(carteira.origem_config()))
+
+    def ler_alvo(texto):
+        """'ITUB4 11' por linha -> ([tickers], {ticker: nota}); levanta ValueError com a linha errada."""
+        ativos, notas = [], {}
+        for n, linha in enumerate(texto.splitlines(), 1):
+            partes = linha.replace(";", " ").replace(",", ".").split()
+            if not partes:
+                continue
+            tk = partes[0].upper()
+            if not TICKER.fullmatch(tk):
+                raise ValueError(f"Linha {n}: “{partes[0]}” não parece um ticker da B3.")
+            if tk in ativos:
+                raise ValueError(f"Linha {n}: {tk} aparece duas vezes.")
+            ativos.append(tk)
+            if len(partes) > 1:
+                try:
+                    nota = float(partes[1])
+                except ValueError:
+                    raise ValueError(f"Linha {n}: a nota de {tk} não é um número.") from None
+                notas[tk] = int(nota) if nota.is_integer() else nota
+        return ativos, notas
+
+    @app.get("/acoes/carteira")
+    def carteira_alvo():
+        cfg = carteira.carregar_config()
+        bloco = cfg.get("acoes") or {}
+        notas = cfg.get("notas_auvp") or {}
+        alvo = "\n".join(f"{t} {notas[t]:g}" if t in notas else t for t in bloco.get("ativos", []))
+        return pagina("acoes", modelo="carteira_alvo", alvo=alvo, vender="\n".join(bloco.get("vender", [])),
+                      origem=carteira.origem_config(), versoes=len(carteira.versoes_config()),
+                      erro=session.pop("erro_carteira", None), salvo=session.pop("carteira_salva", None),
+                      referencia=acoes.referencia(cfg))
+
+    @app.post("/acoes/carteira")
+    def carteira_alvo_salvar():
+        cfg = copy.deepcopy(carteira.carregar_config())
+        bloco = cfg.setdefault("acoes", {})
+        try:
+            ativos, notas = ler_alvo(request.form.get("alvo", ""))
+            vender, _ = ler_alvo(request.form.get("vender", ""))
+            if not ativos:
+                raise ValueError("A carteira-alvo precisa de pelo menos uma ação.")
+            novos = [t for t in ativos if t not in bloco.get("ativos", [])]
+            sem_cotacao = [t for t in novos if not cotacoes.cotar(t)]
+            if sem_cotacao:
+                raise ValueError(f"Sem cotação na B3: {', '.join(sem_cotacao)}. Confira o ticker.")
+        except ValueError as e:
+            session["erro_carteira"] = str(e)
+            return redirect(url_for("carteira_alvo"), code=303)
+        hoje = datetime.now(pluggy.FUSO).date().isoformat()
+        if ativos != bloco.get("ativos"):
+            bloco["ativado_em"] = hoje
+        bloco["ativos"], bloco["vender"] = ativos, vender
+        antigas = cfg.get("notas_auvp") or {}
+        if any(antigas.get(t) != n for t, n in notas.items()):
+            cfg["notas_auvp_data"] = hoje
+        cfg["notas_auvp"] = {**antigas, **notas}
+        erro = carteira.salvar_config(cfg)
+        session["erro_carteira" if erro else "carteira_salva"] = erro or "Carteira-alvo salva."
+        return redirect(url_for("carteira_alvo") if erro else url_for("acoes_pagina"), code=303)
+
+    @app.post("/acoes/carteira/desfazer")
+    def carteira_alvo_desfazer():
+        erro = carteira.desfazer_config()
+        session["erro_carteira" if erro else "carteira_salva"] = erro or "Voltei para a versão anterior."
+        return redirect(url_for("carteira_alvo"), code=303)
+
     @app.get("/")
     def index():
         return pagina("visao")
@@ -505,7 +588,7 @@ def create_app(config=None):
             except Exception:
                 app.logger.exception("comparativo_falhou")
         return pagina("acoes", dados_extra=graficos_acoes(plano, comp), plano=plano, erro=erro, aporte=aporte,
-                      comparativo=comp, referencia=acoes.referencia(cfg))
+                      comparativo=comp, referencia=acoes.referencia(cfg), salvo=session.pop("carteira_salva", None))
 
     @app.get("/espelho")
     def espelho_antigo():

@@ -508,3 +508,48 @@ def test_acoes_no_site_e_no_app(tmp_path, monkeypatch):
         assert plano["saindo"][0]["limite"][:4].isdigit()
         assert client.get(rota + "?aporte=abc", headers=h).status_code == 400
         assert client.get(rota).status_code == 401
+
+
+def test_carteira_salva_no_servidor_sem_deploy(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENCHRIS_STATE", str(tmp_path))
+    monkeypatch.delenv("PLUGGY_CLIENT_ID", raising=False)
+    from openchris import carteira, comparativo, cotacoes
+    precos = {"ITUB4": 40.0, "PETR4": 30.0, "SAPR4": 6.5}
+    monkeypatch.setattr(cotacoes, "cotar", lambda t: {"preco": precos[t], "anterior": None, "hora": "2026-12-10T10:00"} if t in precos else None)
+    monkeypatch.setattr(comparativo, "garantir", lambda tickers, ref: {})
+    monkeypatch.setenv("OPENCHRIS_CARTEIRA", json.dumps(CFG_ACOES))
+    pluggy.gravar(tmp_path / "pluggy_raw.json", raw_acoes())
+    c = create_app({"OWNER_PASSWORD": "senha-de-teste-123", "SESSION_COOKIE_SECURE": False, "TESTING": True,
+                    "APP_TOKEN": TOKEN}).test_client()
+    entrar(c)
+    with c.session_transaction() as s:
+        csrf = s["csrf"]
+    pagina = c.get("/acoes/carteira").get_data(as_text=True)
+    assert "variável OPENCHRIS_CARTEIRA" in pagina and 'name="alvo"' in pagina and "ITUB4" in pagina
+    assert 'href="/acoes/carteira"' in c.get("/acoes").get_data(as_text=True)
+    # ticker inválido, repetido e sem cotação não salvam
+    for alvo, erro in (("ITUB4 11\nxx", "não parece um ticker"), ("ITUB4\nITUB4", "duas vezes"),
+                       ("ITUB4 11\nZZZZ3 2", "Sem cotação"), ("ITUB4 onze", "não é um número")):
+        r = c.post("/acoes/carteira", data={"csrf_token": csrf, "alvo": alvo})
+        assert r.status_code == 303 and erro in c.get("/acoes/carteira").get_data(as_text=True), erro
+    assert not carteira.arquivo_config().exists()
+    # salva: troca a lista e as notas, vale na hora
+    r = c.post("/acoes/carteira", data={"csrf_token": csrf, "alvo": "itub4 11\nPETR4; 6\nSAPR4 5", "vender": "BRAP4"})
+    assert r.status_code == 303 and r.headers["Location"].endswith("/acoes")
+    cfg = carteira.carregar_config()
+    assert cfg["acoes"]["ativos"] == ["ITUB4", "PETR4", "SAPR4"] and cfg["acoes"]["vender"] == ["BRAP4"]
+    assert cfg["notas_auvp"]["SAPR4"] == 5 and cfg["classe_por_ticker"] == CFG_ACOES["classe_por_ticker"]
+    h = {"Authorization": f"Bearer {TOKEN}"}
+    assert [l["ticker"] for l in c.get("/api/painel", headers=h).get_json()["painel"]["acoes"]["linhas"]] == ["ITUB4", "PETR4", "SAPR4"]
+    assert "Salva no servidor" in c.get("/acoes/carteira").get_data(as_text=True)
+    # API: lê, recusa JSON incompleto, substitui; desfazer volta à versão anterior
+    corpo = c.get("/api/carteira", headers=h).get_json()
+    assert corpo["origem"]["fonte"] == "servidor" and corpo["carteira"]["acoes"]["ativos"][-1] == "SAPR4"
+    assert c.post("/api/carteira", headers=h, json={"metas": {}}).status_code == 400
+    assert c.post("/api/carteira", json=CFG_ACOES).status_code == 401
+    novo = {**CFG_ACOES, "notas_auvp": {"ITUB4": 9}}
+    assert c.post("/api/carteira", headers=h, json=novo).get_json()["ok"]
+    assert carteira.carregar_config()["notas_auvp"] == {"ITUB4": 9} and len(carteira.versoes_config()) == 1
+    c.post("/acoes/carteira/desfazer", data={"csrf_token": csrf})
+    assert carteira.carregar_config()["notas_auvp"]["SAPR4"] == 5 and not carteira.versoes_config()
+    assert c.post("/acoes/carteira", data={"alvo": "ITUB4"}).status_code == 403  # sem CSRF

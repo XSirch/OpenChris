@@ -61,8 +61,8 @@ A carteira-alvo de ações: a lista do bloco `acoes` do JSON. O peso de cada aç
 
 O repositório é público, então os dados reais da carteira nunca entram no Git. [openchris/carteira.json](openchris/carteira.json) é só um exemplo com o formato. O servidor procura os dados nesta ordem e usa o primeiro que encontrar:
 
-1. `carteira.json` na pasta de estado, que substitui os outros sem novo deploy;
-2. a variável de ambiente `OPENCHRIS_CARTEIRA`, com o JSON puro ou comprimido em gzip e codificado em base64;
+1. `carteira.json` na pasta de estado, salvo pelo site ou por `tools/enviar_carteira.py`, sem novo deploy;
+2. a variável de ambiente `OPENCHRIS_CARTEIRA`, com o JSON puro ou comprimido em gzip e codificado em base64. Serve de ponto de partida: só vale enquanto o servidor não tiver uma carteira salva;
 3. `openchris/carteira.local.json`, ignorado pelo Git, para uso local;
 4. o exemplo `openchris/carteira.json`.
 
@@ -83,7 +83,12 @@ Campos do arquivo:
 
 A planilha gerada por `C:\Fin\pluggy_sync.py` (`carteira_pluggy.xlsx`) tem a própria cópia das metas: ao mudar uma meta, mude nos dois lugares.
 
-**Depois de mudar o arquivo,** atualize a variável `OPENCHRIS_CARTEIRA` no EasyPanel e faça o deploy (ou grave o `carteira.json` na pasta de estado). Para gerar o valor da variável:
+**Para mudar a carteira sem deploy:**
+
+- **Pelo site:** Ações → *editar* (`/acoes/carteira`). Uma ação por linha com a nota AUVP (`ITUB4 11`) e as vendas decididas. Ticker novo é conferido na cotação da B3. Salvar grava `carteira.json` na pasta de estado e vale na hora, no site e no app. Cada versão anterior fica em `carteira-versoes/` (as 30 últimas) e o botão *Voltar para a versão anterior* desfaz.
+- **Do computador:** edite `openchris/carteira.local.json` e rode `python tools/enviar_carteira.py --url https://seu-painel --ambiente caminho/do/arquivo.env`. O script lê o token do app (`OPENCHRIS_APP_TOKEN`) sem mostrá-lo, mostra o que muda e envia o arquivo inteiro. Se o site salvou algo depois da última mudança do arquivo local, ele não envia: use `--baixar` para trazer a carteira do servidor para o arquivo local, ou `--forcar` para sobrescrever.
+
+A variável `OPENCHRIS_CARTEIRA` só precisa ser atualizada se o volume for recriado. Para gerar o valor dela:
 
 ```
 python -c "import base64,gzip,json;print(base64.b64encode(gzip.compress(json.dumps(json.load(open('openchris/carteira.local.json',encoding='utf-8')),ensure_ascii=False,separators=(',',':')).encode())).decode())"
@@ -134,5 +139,7 @@ Com `OPENCHRIS_APP_TOKEN` definido, o servidor liga as rotas abaixo, usadas por 
 | `POST /api/atualizar` | Busca os dados na Pluggy e as cotações agora. |
 | `GET /api/acoes?aporte=1000,00` | O plano da aba Ações para um aporte. |
 | `POST /api/vendas/<id>/remover` | Remove uma venda da aba Imposto. |
+| `GET /api/carteira` | A carteira em uso e de onde ela veio (servidor, variável ou arquivo). |
+| `POST /api/carteira` | Substitui a carteira inteira pelo JSON enviado (usado por `tools/enviar_carteira.py`). |
 
 `/api/espelho` e o campo `espelho` do painel são os nomes antigos da aba Ações, mantidos para versões antigas do app.
