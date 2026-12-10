@@ -153,7 +153,7 @@ def calcular(vendas, cfg, raw=None, hoje=None):
     for c in cfg.get("compras_pendentes", []):
         tk, qtd = c["ticker"].upper(), -float(c["quantidade"])
         if qtd > 0 and registradas[tk] < qtd:
-            avisos.append(f"A venda de {qtd:g} {tk} ainda não foi registrada aqui: informe o preço de venda.")
+            avisos.append(f"A venda de {qtd:g} {tk} ainda não apareceu na Pluggy; ela entra sozinha quando aparecer.")
 
     validas = sorted((l for l in linhas if not l["falta"]), key=lambda l: l["data"])
     meses, grupos = [], []
