@@ -11,6 +11,7 @@ import os
 from collections import defaultdict
 from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 CONFIG = Path(__file__).with_name("carteira.json")
 CONFIG_LOCAL = Path(__file__).with_name("carteira.local.json")
@@ -40,7 +41,7 @@ def origem_config():
     """De onde vem a carteira em uso: servidor (arquivo salvo), ambiente, local ou exemplo."""
     f = arquivo_config()
     if f.exists():
-        return {"fonte": "servidor", "salva_em": datetime.fromtimestamp(f.stat().st_mtime).astimezone()}
+        return {"fonte": "servidor", "salva_em": datetime.fromtimestamp(f.stat().st_mtime, ZoneInfo("America/Sao_Paulo"))}
     if os.getenv("OPENCHRIS_CARTEIRA", "").strip():
         return {"fonte": "ambiente", "salva_em": None}
     return {"fonte": "local" if CONFIG_LOCAL.exists() else "exemplo", "salva_em": None}

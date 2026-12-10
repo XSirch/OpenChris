@@ -89,9 +89,11 @@ def main():
 
     local = json.loads(LOCAL.read_text(encoding="utf-8"))
     mudancas = resumo(remota, local)
-    if not mudancas:
+    if not mudancas and origem["fonte"] == "servidor":
         print("O servidor já tem esta carteira.")
         return
+    if not mudancas:
+        mudancas = [f"mesma carteira; passa a ficar salva no servidor (hoje vem de: {origem['fonte']})"]
     salva = origem.get("salva_em")
     if salva and not args.forcar and remota != local:
         no_servidor = datetime.fromisoformat(salva).timestamp()
