@@ -33,7 +33,8 @@
   </dl>
 </div>
 
-{% for a in e.avisos %}<p class="aviso">{{ a }}</p>{% endfor %}
+{% for a in e.avisos if a not in p.avisos %}<p class="aviso">{{ a }}</p>{% endfor %}
+{% if e.sem_nota %}<p class="aviso">Sem nota AUVP: {{ e.sem_nota|join(', ') }}. Até a nota entrar em notas_auvp, o peso delas usa a média das outras.</p>{% endif %}
 
 <div class="grade">
   <section class="painel c5 fixo" aria-labelledby="t-aporte" id="aporte">

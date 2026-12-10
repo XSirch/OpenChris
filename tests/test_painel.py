@@ -475,7 +475,7 @@ def test_acoes_no_site_e_no_app(tmp_path, monkeypatch):
         assert trecho in pagina, trecho
     pesos = json.loads(pagina.split('<script id="dados" type="application/json">')[1].split("</script>")[0])["acoes"]["pesos"]
     assert {x["t"] for x in pesos if x["alvo"] == 0} == {"BRAP4", "BBAS3", "BTER11"}  # o que você tem fora do alvo
-    assert "fora da carteira-alvo" in pagina
+    assert "fora da carteira-alvo" in pagina and pagina.count("BRAP4 chegou ao preço médio") == 1
     assert "não é um número" in client.get("/acoes?aporte=abc").get_data(as_text=True)
     antigo = client.get("/espelho?aporte=10")
     assert antigo.status_code == 301 and antigo.headers["Location"].endswith("/acoes?aporte=10")

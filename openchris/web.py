@@ -18,7 +18,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import acoes, carteira, comparativo, cotacoes, custos, imposto, pluggy
 
-VERSAO = "painel-12"
+VERSAO = "painel-13"
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 ABAS = {"visao": ("/", "Visão geral"), "posicoes": ("/posicoes", "Posições"), "movimento": ("/movimento", "Movimento"),
         "imposto": ("/imposto", "Imposto"), "acoes": ("/acoes", "Ações")}

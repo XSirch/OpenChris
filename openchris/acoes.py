@@ -211,8 +211,6 @@ def calcular(painel, cfg, hoje=None, aporte=0.0, cotacoes=None, vendas=()):
     if adiadas:
         resumo += f" {', '.join(s['ticker'] for s in adiadas)} fica para o mês que vem (teto de R$ 20 mil)."
 
-    if sem_nota:
-        avisos.append(f"Sem nota AUVP: {', '.join(sem_nota)}. Até a nota entrar em notas_auvp, o peso usa a média das outras.")
     for s in saindo:
         if s["situacao"] == "liberada":
             avisos.append(f"{s['ticker']} chegou ao preço médio: a venda está liberada na aba Ações.")
