@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% block titulo %}Visão geral{% endblock %}
+
+{% macro acao(falta) %}
+{% if falta > 0.5 %}<span class="chip">faltam {{ falta|din }}</span>
+{% elif falta < -0.5 %}<span class="chip">{{ (-falta)|din }} acima</span>
+{% else %}<span class="chip ganho">na meta</span>{% endif %}
+{% endmacro %}
+
+{% macro metas(linhas, chave, oculto=False) %}
+{% set ls = [] %}{% for l in linhas if l.meta or l.valor %}{% set _ = ls.append(l) %}{% endfor %}
+{% set teto = [(ls|map(attribute='pct')|max) if ls else 0, (ls|map(attribute='meta')|max) if ls else 0, 0.01]|max * 1.08 %}
+<div class="vista-metas" data-vista="{{ chave }}"{% if oculto %} hidden{% endif %}>
+  <div class="alvo-barras" aria-hidden="true">
+    <span>Hoje</span><div class="pilha">{% for l in ls if l.pct > 0 %}<i data-k="{{ l.nome }}" style="--cor:{{ l.nome|cor }};--w:{{ '%.4f'|format(l.pct) }}" title="{{ l.nome }} {{ l.pct|pct }}"></i>{% endfor %}</div>
+    <span>Meta</span><div class="pilha meta">{% for l in ls if l.meta %}<i data-k="{{ l.nome }}" style="--cor:{{ l.nome|cor }};--w:{{ '%.4f'|format(l.meta) }}" title="{{ l.nome }} meta {{ l.meta|pct(0) }}"></i>{% endfor %}</div>
+  </div>
+  <div class="linhas-meta">
+    {% for l in ls %}
+    <div class="linha-meta" tabindex="0" data-k="{{ l.nome }}" style="--cor:{{ l.nome|cor }}">
+      <span class="nome-classe">{{ l.nome }}</span>
+      <span class="valor-classe">{{ l.valor|din }}</span>
+      <div class="medidor-cel">
+        <div class="medidor" role="img" aria-label="{{ l.nome }}: {{ l.pct|pct }}, meta {{ l.meta|pct(0) }}"><span style="--p:{{ '%.4f'|format([l.pct / teto, 1]|min) }}"></span><b style="--m:{{ '%.2f'|format(l.meta / teto * 100) }}%"></b></div>
+        <div class="pcts"><span><b>{{ l.pct|pct }}</b> hoje</span><span>meta {{ l.meta|pct(0) }}</span></div>
+      </div>
+      <span class="acao-classe">{{ acao(l.para_atingir) }}</span>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endmacro %}
+
+{% block conteudo %}
+<h1 class="visually-hidden">Visão geral</h1>
+<div class="heroi">
+  <section class="painel" aria-label="Patrimônio">
+    <div class="painel-topo" style="align-items:flex-start;margin-bottom:0">
+      <div>
+        <p class="figura-rotulo" id="fig-rotulo">Patrimônio total</p>
+        <p class="figura" id="patrimonio" data-v="{{ '%.2f'|format(p.patrimonio) }}" aria-live="polite">{{ p.patrimonio|brl }}</p>
+        <p class="variacao" id="fig-variacao">
+          {% if variacao %}<span class="chip {{ variacao.valor|tom }}">{{ variacao.valor|din(true) }} {{ variacao.pct|pct(2, true) }}</span><span>desde {{ variacao.desde|data('%d/%m') }}</span>
+          {% else %}<span>A variação aparece a partir da próxima atualização diária.</span>{% endif %}
+          {% if p.rv_total.var_dia is not none %}<span>Bolsa hoje <b class="{{ p.rv_total.ganho_dia|tom }}">{{ p.rv_total.ganho_dia|din(true) }}</b></span>{% endif %}
+        </p>
+      </div>
+      {% if dados.historico.pontos|length >= 2 %}
+      <div class="seg" role="group" aria-label="Período do gráfico" id="periodo">
+        <span class="seg-marcador" aria-hidden="true"></span>
+        <button type="button" data-dias="30" aria-pressed="false">1M</button>
+        <button type="button" data-dias="90" aria-pressed="true">3M</button>
+        <button type="button" data-dias="180" aria-pressed="false">6M</button>
+        <button type="button" data-dias="365" aria-pressed="false">1A</button>
+        <button type="button" data-dias="100000" aria-pressed="false">Tudo</button>
+      </div>
+      {% endif %}
+    </div>
+    {% if dados.historico.pontos|length < 2 %}
+    <div class="aguardando">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-5 4 3 8-9"/><path d="M15 6h5v5"/></svg>
+      <p><b>O histórico começa hoje.</b> O gráfico ganha um ponto a cada atualização diária das 8h.</p>
+    </div>
+    {% else %}
+    <div class="grafico" id="evolucao" role="img" aria-label="Evolução diária do patrimônio, de {{ dados.historico.pontos[0].total|brl }} em {{ dados.historico.pontos[0].data[8:10] }}/{{ dados.historico.pontos[0].data[5:7] }} a {{ dados.historico.pontos[-1].total|brl }}">
+      <noscript><p class="nota">O gráfico da evolução precisa de JavaScript.</p></noscript>
+    </div>
+    {% endif %}
+  </section>
+
+  <div class="lado">
+    <section class="painel" aria-labelledby="t-reserva">
+      <h2 id="t-reserva">Reserva de emergência</h2>
+      <p class="reserva-fig">{{ p.reserva.valor|din }}</p>
+      <div class="trilho" role="img" aria-label="{{ p.reserva.pct|pct(0) }} da meta"><span style="--p:{{ '%.4f'|format([p.reserva.pct, 1]|min) }};--cor:var(--cls-reserva)"></span></div>
+      <p class="nota" style="margin-top:var(--space-xs)">{{ p.reserva.pct|pct(0) }} de {{ p.reserva.meta|din }}, fora do diagrama{% if p.reserva.falta > 0.5 %}; faltam {{ p.reserva.falta|din }}{% else %}; meta completa{% endif %}</p>
+    </section>
+    <section class="painel" aria-label="Indicadores">
+      <dl class="indicadores">
+        <div><dt>Investido</dt><dd>{{ p.investido|din }}</dd></div>
+        <div><dt>No diagrama</dt><dd>{{ p.diagrama|din }}</dd></div>
+        <div><dt>Resultado da renda variável</dt><dd class="{{ p.rv_total.lucro|tom }}">{{ p.rv_total.lucro|din(true) }}<small>{{ p.rv_total.rentab|pct(1, true) }} sobre o custo</small></dd></div>
+        <div><dt>Rendimento da renda fixa</dt><dd class="{{ p.rf_total.rendimento|tom }}">{{ p.rf_total.rendimento|din(true) }}</dd></div>
+      </dl>
+    </section>
+  </div>
+</div>
+
+<section class="painel" aria-labelledby="t-metas" id="metas">
+  <div class="painel-topo">
+    <div><h2 id="t-metas">Alocação e metas AUVP</h2><p class="nota">Sobre os {{ p.diagrama|din }} do diagrama, sem a reserva. O traço marca a meta.</p></div>
+    <div class="seg" role="group" aria-label="Divisão" id="vista">
+      <span class="seg-marcador" aria-hidden="true"></span>
+      <button type="button" data-vista="classes" aria-pressed="true">Classes</button>
+      <button type="button" data-vista="indexadores" aria-pressed="false">Renda fixa</button>
+    </div>
+  </div>
+  {{ metas(p.classes, 'classes') }}
+  {{ metas(p.indexadores, 'indexadores', true) }}
+</section>
+
+<div class="grade">
+  <section class="painel c7" aria-labelledby="t-comp">
+    <h2 id="t-comp">Composição do patrimônio</h2>
+    <div class="pilha" style="margin-top:var(--space-md)" aria-hidden="true">{% for f in p.composicao if f.valor > 0 %}<i style="--cor:{{ f.nome|cor }};--w:{{ '%.4f'|format(f.valor / p.patrimonio) }}" title="{{ f.nome }} {{ (f.valor / p.patrimonio)|pct }}"></i>{% endfor %}</div>
+    <ul class="legenda">
+      {% for f in p.composicao %}<li style="--cor:{{ f.nome|cor }}"><span>{{ f.nome }}</span><b>{{ f.valor|din }}</b><em>{{ (f.valor / p.patrimonio)|pct }}</em></li>{% endfor %}
+    </ul>
+  </section>
+  <section class="painel c5" aria-labelledby="t-inst">
+    <h2 id="t-inst">Por instituição</h2>
+    <p class="nota" style="margin-bottom:var(--space-md)">Investimentos em cada instituição, por classe.</p>
+    {% set maior = (p.instituicoes|map(attribute='total')|max) if p.instituicoes else 1 %}
+    <ul class="hbarras">
+      {% for i in p.instituicoes %}
+      <li><span>{{ i.nome }}</span>
+        <div><div class="pilha" style="width:{{ '%.2f'|format(i.total / maior * 100) }}%" role="img" aria-label="{{ i.nome }}: {% for c, v in i.partes.items() if v > 0 %}{{ c }} {{ v|brl }}{% if not loop.last %}, {% endif %}{% endfor %}">{% for c, v in i.partes.items() if v > 0 %}<i style="--cor:{{ c|cor }};--w:{{ '%.4f'|format(v / i.total) }}" title="{{ c }} {{ v|brl }}"></i>{% endfor %}</div></div>
+        <b>{{ i.total|din }}</b></li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+{% endblock %}

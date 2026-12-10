@@ -1,18 +1,13 @@
-FROM golang:1.27.3-alpine AS build
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY cmd ./cmd
-COPY internal ./internal
-COPY migrations ./migrations
-COPY web ./web
-COPY assets ./assets
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /conselho ./cmd/server
-
-FROM alpine:3.22
-RUN apk add --no-cache ca-certificates && addgroup -g 10001 conselho && adduser -D -u 10001 -G conselho conselho
+FROM python:3.13-slim-bookworm AS web
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
-COPY --from=build /conselho /app/conselho
-USER 10001:10001
-EXPOSE 8080
-ENTRYPOINT ["/app/conselho"]
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt \
+ && useradd --create-home --uid 10001 openchris \
+ && install -d -o openchris -g openchris -m 0700 /var/lib/openchris
+COPY openchris/ openchris/
+RUN python -m openchris.vendor
+USER openchris
+ENV OPENCHRIS_STATE=/var/lib/openchris
+EXPOSE 8000
+CMD ["python", "-m", "openchris"]

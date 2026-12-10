@@ -1,0 +1,80 @@
+{
+  "_leia": "Exemplo. Os dados reais ficam fora do Git: openchris/carteira.local.json, a variável OPENCHRIS_CARTEIRA ou carteira.json na pasta de estado. Veja o README.",
+  "metas": {
+    "Renda Fixa": 0.65,
+    "Ações Nacionais": 0.2,
+    "Fundos Imobiliários": 0.05,
+    "Ações Internacionais": 0.06,
+    "Renda Fixa Internacional": 0.04,
+    "REITs": 0,
+    "Criptomoedas": 0
+  },
+  "rf_indexadores": {
+    "Pós (Selic/CDI)": 0.5,
+    "IPCA+": 0.3,
+    "Prefixado": 0.2
+  },
+  "rf_indexador_por_ticker": {
+    "NB1011": "IPCA+",
+    "NB0211": "IPCA+",
+    "GPOS11": "Pós (Selic/CDI)",
+    "LFTS11": "Pós (Selic/CDI)"
+  },
+  "classe_por_ticker": {
+    "NB1011": "Renda Fixa",
+    "NB0211": "Renda Fixa",
+    "GPOS11": "Renda Fixa",
+    "LFTS11": "Renda Fixa",
+    "WRLD11": "Ações Internacionais",
+    "BTER11": "Ações Nacionais",
+    "AUVP11": "Ações Nacionais",
+    "USDB11": "Renda Fixa Internacional",
+    "BNDX11": "Renda Fixa Internacional",
+    "MUND11": "Ações Internacionais"
+  },
+  "categorias_internas": [
+    "Same person transfer",
+    "Credit card payment",
+    "Investments",
+    "Fixed income",
+    "Proceeds interests and dividends",
+    "Variable income",
+    "Mutual funds"
+  ],
+  "reserva": {
+    "meta": 50000,
+    "regras": [
+      "LFTS11",
+      "TESOURO SELIC"
+    ],
+    "excedente_ordem": [
+      "LFTS11"
+    ]
+  },
+  "precos_medios": [],
+  "compras_pendentes": [],
+  "posicoes_manuais": [],
+  "notas_auvp": {},
+  "notas_auvp_data": null,
+  "acoes": {
+    "ativos": [
+      "ITUB4",
+      "WEGE3",
+      "PETR4"
+    ],
+    "vender": [],
+    "referencia": "AUVP11",
+    "prazo_venda_meses": 12,
+    "corretora": "Nubank",
+    "ativado_em": "2026-01-01"
+  },
+  "ir": {
+    "prejuizo_anterior": {
+      "acoes": 0,
+      "day_trade": 0,
+      "fii": 0
+    },
+    "prejuizo_anterior_ate": null,
+    "vendas": []
+  }
+}

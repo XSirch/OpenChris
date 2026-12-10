@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block conteudo %}
+<section class="cartao vazio">
+  <h1>Ainda não há dados da carteira</h1>
+  {% if configurada %}<p>A primeira busca na Pluggy começa quando o serviço inicia. Recarregue a página em um minuto ou use “Atualizar”.</p>
+  {% else %}<p>Defina <code>PLUGGY_CLIENT_ID</code>, <code>PLUGGY_CLIENT_SECRET</code> e <code>PLUGGY_ITEM_IDS</code> no ambiente do serviço para buscar os dados.</p>{% endif %}
+</section>
+{% endblock %}

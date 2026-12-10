@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block titulo %}Imposto{% endblock %}
+{% block conteudo %}
+{% set ir = p.imposto %}
+<h1 class="visually-hidden">Imposto</h1>
+<div class="painel-topo"><p class="nota">Prejuízo acumulado e vendas de todos os anos.</p>
+  <a class="btn" href="/imposto/ano">Relatório do ano para a declaração</a></div>
+<div class="heroi" style="align-items:start">
+  <section class="painel">
+    <p class="figura-rotulo">Prejuízo a compensar</p>
+    <p class="figura">{{ ir.total|din }}</p>
+    <p class="nota" style="margin-top:var(--space-sm);max-width:60ch">Abate o lucro tributável de vendas futuras do mesmo grupo. Na declaração, vai em Renda variável, no campo “prejuízo a compensar” de dezembro.{% if ir.anterior_ate %} Inclui o prejuízo informado até {{ ir.anterior_ate[8:10] }}/{{ ir.anterior_ate[5:7] }}/{{ ir.anterior_ate[:4] }}.{% endif %}</p>
+  </section>
+  <dl class="faixa" style="grid-template-columns:1fr">
+    {% for g in ir.grupos %}
+    <div><dt>{{ g.nome }}</dt><dd class="{{ 'perda' if g.saldo > 0.005 else '' }}">{{ g.saldo|din }}</dd>
+      <dd>{{ g.detalhe }}; alíquota {{ g.aliquota|pct(0) }}{% if g.compensado %}; {{ g.compensado|din }} já compensado{% endif %}{% if g.imposto %}; IR estimado {{ g.imposto|din }}{% endif %}{% if g.isento %}; {{ g.isento|din }} de lucro isento{% endif %}</dd></div>
+    {% endfor %}
+  </dl>
+</div>
+
+{% for a in ir.avisos %}<p class="aviso">{{ a }}</p>{% endfor %}
+
+<div class="grade">
+  <section class="painel c5" aria-labelledby="t-reg" id="registrar">
+    <h2 id="t-reg">Registrar venda</h2>
+    <p class="nota" style="margin-bottom:var(--space-md)">O resultado é (preço de venda − preço médio) × quantidade − custos. Sem preço médio, vale o da carteira, que fica gravado na venda.</p>
+    {% if erro %}<p class="aviso erro" role="alert" style="margin-bottom:var(--space-md)">{{ erro }}</p>{% endif %}
+    <form method="post" action="/imposto/vendas" class="formulario" id="form-venda" novalidate>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label class="campo">Data<input name="data" inputmode="numeric" autocomplete="off" maxlength="10" required placeholder="dd/mm/aaaa" value="{{ hoje.strftime('%d/%m/%Y') }}" data-hoje="{{ hoje.strftime('%d/%m/%Y') }}" data-mascara="data"><span class="ajuda">Setas mudam o dia</span></label>
+      <div class="campo combo">
+        <label for="ticker">Ativo</label>
+        <div class="combo-caixa">
+          <input id="ticker" name="ticker" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugestoes" aria-describedby="ajuda-ticker" autocomplete="off" autocapitalize="characters" spellcheck="false" required placeholder="Ticker ou nome" data-mascara="ticker">
+          <span class="combo-giro" aria-hidden="true"></span>
+          <ul id="sugestoes" role="listbox" aria-label="Ativos encontrados" hidden></ul>
+        </div>
+        <span class="ajuda" id="ajuda-ticker">Digite o código ou o nome</span>
+      </div>
+      <label class="campo">Quantidade<input name="quantidade" inputmode="numeric" autocomplete="off" required placeholder="0" data-mascara="inteiro"><span class="ajuda" id="ajuda-qtd"></span></label>
+      <label class="campo">Preço de venda<span class="prefixo"><span aria-hidden="true">R$</span><input name="preco" inputmode="numeric" autocomplete="off" required placeholder="0,00" data-mascara="moeda"></span><span class="ajuda"></span></label>
+      <label class="campo">Preço médio<span class="prefixo"><span aria-hidden="true">R$</span><input name="preco_medio" inputmode="numeric" autocomplete="off" placeholder="0,00" data-mascara="moeda"></span><span class="ajuda" id="ajuda-pm">Vem da carteira</span></label>
+      <label class="campo">Custos<span class="prefixo"><span aria-hidden="true">R$</span><input name="custos" inputmode="numeric" autocomplete="off" placeholder="0,00" data-mascara="moeda"></span><span class="ajuda">Taxas e corretagem</span></label>
+      <label class="campo">Instituição<select name="instituicao">{% for i in p.instituicoes %}<option>{{ i.nome }}</option>{% endfor %}<option value="">Outra</option></select><span class="ajuda"></span></label>
+      <label class="campo">Grupo<select name="grupo"><option value="">Automático</option>{% for chave, g in grupos.items() if chave != 'day_trade' %}<option value="{{ chave }}">{{ g.nome }}</option>{% endfor %}<option value="fora">Fora da compensação</option></select><span class="ajuda"></span></label>
+      <label class="marcar"><input type="checkbox" name="day_trade" value="1"> Day trade (comprou e vendeu no mesmo dia)</label>
+      <div class="previa" aria-live="polite"><span>Resultado estimado</span><b id="previa">preencha os campos</b></div>
+      <button class="btn btn--cheio">Registrar venda</button>
+    </form>
+  </section>
+
+  <section class="painel c7" aria-labelledby="t-meses">
+    <h2 id="t-meses">Mês a mês</h2>
+    <p class="nota" style="margin-bottom:var(--space-md)">Prejuízo de um mês vira saldo; lucro tributável consome o saldo antes de virar imposto. Lucro de ações em mês com vendas de ações até R$ 20 mil é isento e não consome prejuízo.</p>
+    <div class="rolagem"><table>
+      <thead><tr><th scope="col">Mês</th><th scope="col">Grupo</th><th scope="col" class="n">Vendas</th><th scope="col" class="n">Resultado</th><th scope="col" class="n">Compensado</th><th scope="col" class="n">IR estimado</th><th scope="col" class="n">Saldo</th></tr></thead>
+      <tbody>
+      {% for m in ir.meses %}
+      <tr><th scope="row">{{ m.mes|mes }}</th><td>{{ ir.nomes[m.grupo] }}{% if m.isento %}<small>{{ m.isento|brl }} isento</small>{% endif %}</td>
+        <td class="n">{{ m.vendas|din }}</td><td class="n {{ m.resultado|tom }}">{{ m.resultado|din(true) }}</td>
+        <td class="n">{{ m.compensado|din }}</td><td class="n">{{ m.imposto|din }}</td><td class="n"><b>{{ m.saldo|din }}</b></td></tr>
+      {% else %}<tr><td colspan="7">Nenhuma venda registrada ainda.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </section>
+</div>
+
+<section class="painel" aria-labelledby="t-vendas" id="vendas">
+  <h2 id="t-vendas">Vendas</h2>
+  <p class="nota" style="margin-bottom:var(--space-md)">O IR estimado é só referência para o DARF (código 6015, até o último dia útil do mês seguinte); confira com a nota de corretagem.</p>
+  <div class="rolagem"><table id="tabela-vendas">
+    <thead><tr><th scope="col">Ativo</th><th scope="col">Data</th><th scope="col">Grupo</th><th scope="col" class="n">Qtd.</th><th scope="col" class="n">Preço</th><th scope="col" class="n">Preço médio</th><th scope="col" class="n">Custos</th><th scope="col" class="n">Valor</th><th scope="col" class="n">Resultado</th><th scope="col"><span class="visually-hidden">Ações</span></th></tr></thead>
+    <tbody>
+    {% for v in ir.vendas %}
+    <tr><th scope="row">{{ v.ticker }}<small>{{ v.instituicao }}{% if v.day_trade %}, day trade{% endif %}{% if v.obs %}, {{ v.obs }}{% endif %}</small></th>
+      <td>{{ v.data|data if v.data else '' }}</td>
+      <td>{{ ir.nomes[v.grupo] if v.grupo else 'a definir' }}{% if v.falta %}<small class="perda">falta {{ v.falta|join(', ') }}</small>{% endif %}</td>
+      <td class="n">{{ v.quantidade|numero(0) if v.quantidade else '' }}</td><td class="n">{{ v.preco|brl }}</td><td class="n">{{ v.preco_medio|brl }}</td>
+      <td class="n">{{ v.custos|brl }}</td><td class="n">{{ v.valor|din }}</td><td class="n {{ v.resultado|tom }}"><b>{{ v.resultado|din(true) }}</b></td>
+      <td>{% if v.id %}<form method="post" action="/imposto/vendas/{{ v.id }}/remover" class="remover" data-confirmar="Remover a venda de {{ v.ticker }}?" data-ticker="{{ v.ticker }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="btn btn--quieto">Remover</button></form>{% else %}<small>{{ v.origem }}</small>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="10">Nenhuma venda registrada ainda.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}
+{% block scripts %}<script id="ativos" type="application/json">{{ ativos|tojson }}</script>{% endblock %}

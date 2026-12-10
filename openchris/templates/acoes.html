@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block titulo %}Ações{% endblock %}
+{% block conteudo %}
+<h1 class="visually-hidden">Carteira de ações</h1>
+{% set e = plano %}
+{% if not e %}
+<section class="painel"><h2>Carteira de ações</h2><p class="nota">Defina a carteira-alvo em carteira.json, no bloco "acoes" (lista "ativos").</p></section>
+{% else %}
+<div class="heroi">
+  <section class="painel acoes-topo" aria-labelledby="t-ader">
+    <div class="echart acoes-medidor" data-grafico="acoesAderencia" role="img" aria-label="Aderência à carteira-alvo: {{ e.aderencia|pct(0) }} hoje{% if e.aderencia_depois > e.aderencia %}, {{ e.aderencia_depois|pct(0) }} depois das ordens{% endif %}"></div>
+    <div>
+      <h2 id="t-ader" class="figura-rotulo">Aderência à carteira-alvo</h2>
+      <p class="acoes-resumo">{{ e.resumo }}</p>
+      <p class="nota">{{ e.descricao }}: {{ e.linhas|map(attribute='ticker')|join(', ') }}. O alvo a bater é o {{ referencia }}.</p>
+      <details class="como">
+        <summary>Como funciona</summary>
+        <ul class="nota">
+          <li>O peso de cada ação é proporcional à nota dela no Diagrama do Cerrado (notas_auvp). Nota zero ou negativa dá peso zero; ação sem nota fica com a média das outras até a nota ser preenchida.</li>
+          <li>O aporte vai para as que estão mais abaixo do peso; nada precisa ser vendido para rebalancear.</li>
+          <li>O que está em ações nacionais e não faz parte da lista é vendido quando a cotação chega ao seu preço médio, depois de {{ e.prazo_meses }} meses ou na hora, se você marcou a venda como decidida. O prejuízo vai para a aba Imposto e abate o IR.</li>
+          <li>Venda de ação com lucro só é sugerida enquanto as vendas de ações do mês ficam abaixo de R$ 20 mil. As ordens são suas, na corretora.</li>
+          <li>A lista fica em carteira.json, no bloco "acoes" (ativos e vender).</li>
+        </ul>
+      </details>
+    </div>
+  </section>
+  <dl class="faixa" style="grid-template-columns:1fr">
+    <div><dt>Carteira-alvo</dt><dd>{{ e.linhas|length }} ações</dd><dd>definida em {{ e.definida_em|data }}</dd></div>
+    <div><dt>Saindo da carteira</dt><dd>{{ e.saindo|length }} {{ 'ativo' if e.saindo|length == 1 else 'ativos' }}</dd><dd>{{ e.saindo|selectattr('situacao', 'equalto', 'aguardando')|list|length }} aguardando o preço médio</dd></div>
+    <div><dt>Vendas de ações no mês</dt><dd>{{ e.vendas_mes|din }}</dd>
+      <dd><span class="trilho" role="img" aria-label="{{ (e.vendas_mes / e.teto)|pct(0) }} do teto de isenção"><span style="--p:{{ '%.4f'|format([e.vendas_mes / e.teto, 1]|min) }}"></span></span>de {{ e.teto|din }} isentos</dd></div>
+  </dl>
+</div>
+
+{% for a in e.avisos %}<p class="aviso">{{ a }}</p>{% endfor %}
+
+<div class="grade">
+  <section class="painel c5 fixo" aria-labelledby="t-aporte" id="aporte">
+    <h2 id="t-aporte">O que fazer agora</h2>
+    {% if erro %}<p class="aviso erro" role="alert" style="margin-top:var(--space-sm)">{{ erro }}</p>{% endif %}
+    <form method="get" action="/acoes#aporte" class="linha-form">
+      <label class="campo">Aporte do mês<span class="prefixo"><span aria-hidden="true">R$</span><input name="aporte" inputmode="numeric" autocomplete="off" placeholder="0,00" data-mascara="moeda" value="{{ '%.2f'|format(aporte)|replace('.', ',') if aporte else '' }}"></span></label>
+      <button class="btn btn--cheio">Calcular</button>
+    </form>
+    <p class="nota" style="margin-top:var(--space-xs)">Compre pela {{ e.corretora }}: no BTG incide a taxa da consultoria.</p>
+
+    {% if e.vender %}
+    <h3 class="subtitulo">Vender</h3>
+    <ul class="lista-simples">
+      {% for s in e.vender %}
+      <li><span>{{ s.qtd|numero(0) }} {{ s.ticker }}{% if s.instituicoes %}<small> na {{ s.instituicoes|join(' e ') }}</small>{% endif %}</span><b>{{ s.valor|din }}</b><em class="{{ s.resultado|tom }}">{{ 'chegou ao preço médio' if s.situacao == 'liberada' else 'venda decidida' if s.situacao == 'decidida' else 'prazo vencido' }}, resultado {{ s.resultado|din(true) }}</em></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+
+    {% if e.compras %}
+    <h3 class="subtitulo">Comprar</h3>
+    <div class="acoes-compras">
+      <div class="echart" data-grafico="acoesCompras" role="img" aria-label="Divisão das compras: {% for c in e.compras %}{{ c.ticker }} {{ c.valor|brl }}{% if not loop.last %}, {% endif %}{% endfor %}"></div>
+      <ul class="lista-simples ordens">
+        {% for c in e.compras %}
+        <li><label class="feito"><input type="checkbox" data-ordem="{{ c.codigo }}"> <span><b>{{ c.qtd|numero(0) }}</b> {{ c.codigo }}</span></label><b>{{ c.valor|din }}</b></li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="ordens-rodape">
+      <p class="nota">{{ (e.dinheiro - e.sobra)|din }} de {{ e.dinheiro|din }}{% if e.recursos_vendas %}, com {{ e.recursos_vendas|din }} das vendas{% endif %}; sobram {{ e.sobra|din }}. Preços de agora; o F é o mercado fracionário.</p>
+      <button type="button" class="btn" id="copiar-ordens" data-ordens="{% for c in e.compras %}{{ c.codigo }} {{ c.qtd|numero(0) }}{% if not loop.last %}&#10;{% endif %}{% endfor %}">Copiar ordens</button>
+    </div>
+    {% elif e.dinheiro > 0 %}
+    <p class="aviso" style="margin-top:var(--space-md)">{% if e.sem_cotacao|length == e.linhas|length %}Ainda não há cotação das ações da carteira-alvo. Tente de novo em alguns minutos.{% else %}O valor não compra nenhuma ação abaixo do peso. Aumente o aporte ou espere juntar mais um mês.{% endif %}</p>
+    {% else %}
+    <p class="nota" style="margin-top:var(--space-md)">Informe o aporte para ver o que comprar.</p>
+    {% endif %}
+    {% if e.sem_cotacao and e.compras %}<p class="nota">Sem cotação agora: {{ e.sem_cotacao|join(', ') }}.</p>{% endif %}
+  </section>
+
+  <section class="painel c7" aria-labelledby="t-indice">
+    <h2 id="t-indice">Alvo × sua carteira</h2>
+    <p class="nota">Peso de cada ativo na sua carteira de ações nacionais, contra o peso alvo (traço branco). Considera só o que você tem hoje; as ações fora da carteira-alvo aparecem com alvo 0%.</p>
+    <div class="echart" data-grafico="acoesPesos" style="height:{{ 70 + (e.linhas|length + e.saindo|length) * 30 }}px" role="img" aria-label="Pesos de cada ativo: {% for l in e.linhas %}{{ l.ticker }} {{ l.peso_atual|pct }} de {{ l.peso|pct }}{% if not loop.last %}, {% endif %}{% endfor %}"></div>
+    <details style="margin-top:var(--space-md)">
+      <summary>Ver em tabela</summary>
+      <div class="rolagem"><table>
+        <thead><tr><th scope="col">Ativo</th><th scope="col" class="n">Nota AUVP</th><th scope="col" class="n">Alvo</th><th scope="col" class="n">Seu peso</th><th scope="col" class="n">Valor</th><th scope="col" class="n">Até o alvo</th></tr></thead>
+        <tbody>
+        {% for l in e.linhas %}
+        <tr><th scope="row">{{ l.ticker }}<small>{{ l.emissor }}</small></th>
+          <td class="n">{% if l.sem_nota %}<small>sem nota</small>{% else %}{{ l.nota }}{% endif %}</td>
+          <td class="n">{{ l.peso|pct(1) }}</td><td class="n">{{ l.peso_atual|pct(1) }}</td><td class="n">{{ l.atual|din }}</td>
+          <td class="n">{% if l.diferenca < 0 %}<small>acima, {{ (-l.diferenca)|din }}</small>{% else %}{{ l.diferenca|din }}{% endif %}</td></tr>
+        {% endfor %}
+        {% for s in e.saindo %}
+        <tr><th scope="row">{{ s.ticker }}<small>fora da carteira-alvo</small></th>
+          <td class="n">—</td><td class="n">{{ 0|pct(1) }}</td><td class="n">{{ (s.valor / e.valor_classe if e.valor_classe else 0)|pct(1) }}</td><td class="n">{{ s.valor|din }}</td>
+          <td class="n"><small>sai da carteira</small></td></tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+    </details>
+  </section>
+</div>
+
+<section class="painel" aria-labelledby="t-comp" id="comparativo">
+  <div class="painel-topo">
+    <div><h2 id="t-comp">Carteira-alvo × {{ referencia }} e outros índices</h2>
+      <p class="nota" id="comp-resumo" aria-live="polite"></p></div>
+    {% if comparativo and comparativo.datas %}
+    <div class="seg" role="group" aria-label="Período do gráfico" id="comp-periodo">
+      <span class="seg-marcador" aria-hidden="true"></span>
+      <button type="button" data-meses="3" aria-pressed="false">3M</button>
+      <button type="button" data-meses="6" aria-pressed="false">6M</button>
+      <button type="button" data-meses="12" aria-pressed="false">1A</button>
+      <button type="button" data-meses="0" aria-pressed="true">Tudo</button>
+    </div>
+    {% endif %}
+  </div>
+  {% if comparativo and comparativo.datas %}
+  <div class="comp-series" role="group" aria-label="O que mostrar no gráfico">
+    {% for nome in ['Carteira-alvo', referencia, 'Ibovespa', 'CDI', 'Poupança'] %}
+    <label><input type="checkbox" data-serie="{{ nome }}"{% if nome in ['Carteira-alvo', referencia] %} checked{% endif %}> {{ nome }}</label>
+    {% endfor %}
+  </div>
+  <div class="echart" data-grafico="comparativo" style="height:340px" role="img" aria-label="Rendimento acumulado da carteira-alvo, do {{ referencia }}, do Ibovespa, do CDI e da poupança desde {{ comparativo.inicio }}"></div>
+  <h3 class="subtitulo">Mês a mês</h3>
+  <div class="rolagem"><table id="comp-meses" aria-describedby="t-comp"></table></div>
+  <p class="nota">Rendimento acumulado no período, com dividendos. A carteira-alvo é uma simulação: as {{ comparativo.acoes|length }} ações compradas com o peso alvo no primeiro dia do período, sem rebalancear. Não é o resultado das suas compras. O histórico começa no primeiro pregão do {{ referencia }}. Fontes: Yahoo Finance (ações, {{ referencia }} e Ibovespa) e Banco Central (CDI e poupança); atualizado em {{ comparativo.atualizado|replace('T', ' ') }}.</p>
+  {% else %}
+  <p class="nota">Buscando o histórico dos índices. Recarregue a página em alguns segundos.</p>
+  {% endif %}
+</section>
+
+{% if e.saindo %}
+<section class="painel" aria-labelledby="t-saindo" id="saindo">
+  <h2 id="t-saindo">Saindo da carteira</h2>
+  <p class="nota">A barra cheia é a cotação chegando ao seu preço médio, quando a venda é liberada. A barra fina é o prazo de {{ e.prazo_meses }} meses: se ele acabar antes, a venda sai com prejuízo, que abate o IR.</p>
+  <div class="echart" data-grafico="acoesSaindo" style="height:{{ 80 + e.saindo|length * 56 }}px" role="img" aria-label="{% for s in e.saindo %}{{ s.ticker }}: {{ s.progresso_preco|pct(0) if s.progresso_preco is not none else 'sem preço médio' }} do preço médio, {{ s.progresso_prazo|pct(0) }} do prazo{% if not loop.last %}; {% endif %}{% endfor %}"></div>
+  <div class="rolagem" style="margin-top:var(--space-md)"><table>
+    <thead><tr><th scope="col">Ativo</th><th scope="col" class="n">Qtd.</th><th scope="col" class="n">Cotação</th><th scope="col" class="n">Preço médio</th><th scope="col" class="n">Resultado se vender</th><th scope="col">Prazo</th><th scope="col">Situação</th></tr></thead>
+    <tbody>
+    {% for s in e.saindo %}
+    <tr><th scope="row">{{ s.ticker }}<small>{{ ([s.nome] + [s.instituicoes|join(', ')])|select|join(' · ') }}</small></th>
+      <td class="n">{{ s.qtd|numero(0) }}</td><td class="n">{{ s.preco|brl }}</td><td class="n">{{ s.preco_medio|brl }}</td>
+      <td class="n {{ s.resultado|tom }}">{{ s.resultado|din(true) }}</td>
+      <td>{{ s.limite|data }}</td>
+      <td>{% if not s.acao %}<span class="chip">ETF</span> {% endif %}{% if s.situacao == 'liberada' %}<span class="chip ganho">vender</span>{% elif s.situacao == 'prazo' %}<span class="chip perda">vender, prazo vencido</span>{% elif s.situacao == 'decidida' %}<span class="chip perda">vender, decidido</span>{% elif s.situacao == 'adiada' %}<span class="chip">mês que vem</span>{% else %}<span class="chip">aguardando</span>{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
+{% endif %}
+{% endblock %}

@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block titulo %}Movimento{% endblock %}
+{% block conteudo %}
+{% set g = p.gastos %}
+{% set parcial = g.meses and g.meses[-1] == p.atualizado_em.strftime('%Y-%m') %}
+{% set fechados = g.consumo[:-1] if parcial else g.consumo %}
+{% set media = (fechados|sum / fechados|length) if fechados else 0 %}
+{% set teto = [(g.consumo|max) if g.consumo else 0, media, 1]|max * 1.12 %}
+<h1 class="visually-hidden">Movimento</h1>
+<div class="grade">
+  <section class="painel c8" aria-labelledby="t-cons">
+    <h2 id="t-cons">Consumo por mês</h2>
+    <p class="nota">Saídas sem as movimentações internas (transferências próprias, fatura e aplicações).{% if media %} A linha é a média dos meses fechados, {{ media|din }}.{% endif %}</p>
+    <div class="colunas" role="list" aria-label="Consumo por mês">
+      {% if media %}<div class="media" style="bottom:calc({{ '%.4f'|format(media / teto) }} * (100% - var(--space-lg) - 26px) + 26px)" aria-hidden="true"><span>média</span></div>{% endif %}
+      {% for m in g.meses %}
+      {% set v = g.consumo[loop.index0] %}
+      <button type="button" role="listitem" class="coluna{% if loop.last %} atual{% endif %}" aria-label="{{ m|mes }}: {{ v|brl }}{% if parcial and loop.last %}, mês em andamento{% endif %}"><span class="barra-v{% if parcial and loop.last %} parcial{% endif %}" style="--p:{{ '%.4f'|format(v / teto) }}"></span><span>{{ m|mes }}</span><output>{{ v|din }}</output></button>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="painel c4" aria-labelledby="t-cat">
+    <h2 id="t-cat">Maiores categorias</h2>
+    {% for bloco in p.gastos_topo|reverse %}
+    <h3>{{ bloco.mes|mes }}</h3>
+    {% set topo = (bloco.categorias|map(attribute=1)|max) if bloco.categorias else 1 %}
+    <ul class="hbarras">
+      {% for nome, valor in bloco.categorias %}
+      <li><span>{{ nome|categoria }}</span><div class="medidor" style="--cor:var(--color-second)"><span style="--p:{{ '%.4f'|format(valor / topo) }}"></span></div><b>{{ valor|din }}</b></li>
+      {% else %}<li><span>Sem gastos no mês.</span></li>
+      {% endfor %}
+    </ul>
+    {% endfor %}
+  </section>
+
+  <section class="painel c8" aria-labelledby="t-fluxo">
+    <h2 id="t-fluxo">Aplicações e resgates</h2>
+    <p class="nota">Pelas transações das contas. Aplicações incluem a liquidação de compras na corretora.</p>
+    <div class="echart" data-grafico="fluxo" role="img"
+         aria-label="Aplicações e resgates por mês: {% for m in p.fluxo.meses %}{{ m|mes }} aplicou {{ p.fluxo.aplicacoes[loop.index0]|brl }} e resgatou {{ p.fluxo.resgates[loop.index0]|brl }}{% if not loop.last %}; {% endif %}{% endfor %}"></div>
+  </section>
+
+  <section class="painel c4" aria-labelledby="t-prov">
+    <h2 id="t-prov">Proventos recebidos</h2>
+    <p class="nota">Dividendos, JCP e rendimentos creditados em conta. Em 12 meses: <b>{{ p.fluxo.proventos|sum|din }}</b>.</p>
+    <div class="echart" data-grafico="proventos" role="img"
+         aria-label="Proventos por mês: {% for m in p.fluxo.meses %}{{ m|mes }} {{ p.fluxo.proventos[loop.index0]|brl }}{% if not loop.last %}, {% endif %}{% endfor %}"></div>
+  </section>
+</div>
+
+<section class="painel" aria-labelledby="t-contas" id="contas">
+  <h2 id="t-contas">Contas e cartões</h2>
+  <div class="contas">
+    {% for c in p.contas %}
+    <div>
+      <p class="nota">{{ c.instituicao }}, {{ c.tipo|lower }}</p>
+      <p class="reserva-fig">{{ c.saldo|din }}</p>
+      <p class="nota">{{ c.nome }}{% if c.limite %}; limite de {{ c.limite|din }}{% endif %}</p>
+      {% if c.limite %}<div class="trilho" role="img" aria-label="{{ (c.saldo / c.limite)|pct(0) }} do limite"><span style="--p:{{ '%.4f'|format([c.saldo / c.limite, 1]|min) }};--cor:var(--color-warn)"></span></div>{% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="painel">
+  <details>
+    <summary>Saídas por categoria e mês</summary>
+    <div class="rolagem"><table>
+      <thead><tr><th scope="col">Categoria</th>{% for m in g.meses %}<th scope="col" class="n">{{ m|mes }}</th>{% endfor %}<th scope="col" class="n">Total</th></tr></thead>
+      <tbody>
+      {% for l in g.linhas %}
+      <tr{% if l.interna %} class="interna"{% endif %}><th scope="row">{{ l.nome|categoria }}{% if l.interna %}<small>movimentação interna</small>{% endif %}</th>
+        {% for v in l.valores %}<td class="n">{{ v|din if v else '' }}</td>{% endfor %}<td class="n"><b>{{ l.total|din }}</b></td></tr>
+      {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr><th scope="row">Consumo</th>{% for v in g.consumo %}<td class="n">{{ v|din }}</td>{% endfor %}<td class="n">{{ g.consumo|sum|din }}</td></tr>
+        <tr><th scope="row">Todas as saídas</th>{% for v in g.total %}<td class="n">{{ v|din }}</td>{% endfor %}<td class="n">{{ g.total|sum|din }}</td></tr>
+      </tfoot>
+    </table></div>
+  </details>
+</section>
+
+<section class="painel" aria-labelledby="t-lanc" id="lancamentos">
+  <div class="painel-topo">
+    <h2 id="t-lanc">Lançamentos dos últimos 60 dias</h2>
+    <label class="busca"><span class="visually-hidden">Filtrar lançamentos</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" id="filtro" placeholder="Descrição, categoria ou conta" autocomplete="off"></label>
+  </div>
+  <p class="visually-hidden" aria-live="polite" id="contagem"></p>
+  <div class="rolagem alta" tabindex="0" aria-label="Lançamentos, role para ver mais"><table id="tabela-lancamentos" class="longo">
+    <thead><tr><th scope="col">Data</th><th scope="col">Descrição</th><th scope="col">Categoria</th><th scope="col">Conta</th><th scope="col" class="n">Valor</th></tr></thead>
+    <tbody>
+    {% for l in p.lancamentos %}
+    <tr><td>{{ l.data|data('%d/%m') }}</td><th scope="row">{{ l.descricao }}</th><td>{{ l.categoria|categoria }}</td><td>{{ l.instituicao }}, {{ l.conta }}</td><td class="n {{ l.valor|tom }}">{{ l.valor|din(true) }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="nota" id="sem-resultado" hidden style="padding-top:var(--space-md)">Nenhum lançamento corresponde ao filtro. <button type="button" class="btn btn--quieto" id="limpar">Limpar filtro</button></p>
+</section>
+{% endblock %}

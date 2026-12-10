@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0a0b0f">
+  <meta name="color-scheme" content="dark">
+  <title>{% block titulo %}Carteira{% endblock %}, OpenChris</title>
+  <link rel="icon" href="{{ url_for('static', filename='marca.svg', v=versao) }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tokens.css', v=versao) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='base.css', v=versao) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='painel.css', v=versao) }}">
+  <script>document.documentElement.classList.add('js');try{localStorage.getItem('oc-oculto')==='1'&&document.documentElement.setAttribute('data-oculto','')}catch(e){}</script>
+  {% if dados %}
+  <script defer src="{{ url_for('static', filename='vendor/echarts.min.js', v=versao) }}"></script>
+  <script defer src="{{ url_for('static', filename='graficos.js', v=versao) }}"></script>
+  {% endif %}
+  <script defer src="{{ url_for('static', filename='painel.js', v=versao) }}"></script>
+</head>
+<body{% if p and pregao %} data-recarregar="300"{% endif %}>
+<header class="barra">
+  <div class="container barra-dentro">
+    <a class="marca" href="/"><img src="{{ url_for('static', filename='marca.svg', v=versao) }}" alt="" width="22" height="22">OpenChris</a>
+    <nav class="abas" aria-label="Seções">
+      <span class="abas-marcador" aria-hidden="true"></span>
+      {% for chave, (caminho, rotulo) in abas.items() %}
+      <a href="{{ caminho }}"{% if chave == aba %} aria-current="page"{% endif %}>{{ rotulo }}</a>
+      {% endfor %}
+    </nav>
+    <div class="barra-acoes">
+      {% if p and p.cotado_em %}<span class="mercado{% if pregao %} aberto{% endif %}">{{ 'Bolsa aberta' if pregao else 'Bolsa fechada' }}, cotações de <b>{{ p.cotado_em|data('%H:%M') }}</b></span>{% endif %}
+      <button type="button" class="btn btn--quieto btn--icone olho" id="ocultar" aria-pressed="false" aria-label="Ocultar valores" title="Ocultar valores (tecla H)">
+        <svg class="aberto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        <svg class="fechado" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>
+      </button>
+      {% if configurada %}
+      <form method="post" action="/atualizar"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn" id="atualizar" data-espera="Atualizando" title="Buscar os dados na Pluggy agora">
+          <svg class="base" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          <svg class="gira" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/></svg>
+          <span class="rotulo-btn">Atualizar</span></button></form>
+      {% endif %}
+      <form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <button class="btn btn--quieto">Sair</button></form>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+{% if status.erro %}
+<p class="aviso erro" role="alert">A última atualização ({{ status.tentativa[8:10] }}/{{ status.tentativa[5:7] }} às {{ status.tentativa[11:16] }}) falhou: {{ status.erro }}{% if p %} Os dados abaixo são os da última atualização bem-sucedida.{% endif %}</p>
+{% endif %}
+{% if p %}{% for a in p.avisos %}<p class="aviso">{{ a }}</p>{% endfor %}{% endif %}
+{% block conteudo %}{% endblock %}
+{% if p %}
+<p class="rodape">{% if p.cotado_em %}Cotações da bolsa de {{ p.cotado_em|data('%d/%m às %H:%M') }}, com alguns minutos de atraso{% if p.sem_cotacao %} (sem cotação: {{ p.sem_cotacao|join(', ') }}){% endif %}. {% endif %}{{ 'Demais dados' if p.cotado_em else 'Dados' }} da Pluggy de {{ p.atualizado_em|data('%d/%m/%Y às %H:%M') }}; a próxima atualização é em {{ proxima|data('%d/%m às %Hh') }}.</p>
+{% endif %}
+</main>
+<div class="toasts" aria-live="polite"></div>
+{% if dados %}<script id="dados" type="application/json">{{ dados|tojson }}</script>{% endif %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

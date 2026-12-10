@@ -1,38 +1,27 @@
-name: openchris-memory
 services:
-  postgres:
-    image: postgres:17.6-alpine
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    expose:
+      - "8000"
     environment:
-      POSTGRES_USER: conselho
-      POSTGRES_PASSWORD: synthetic-only
-      POSTGRES_DB: conselho_demo
-    ports:
-      - "127.0.0.1:18432:5432"
+      OPENCHRIS_PASSWORD: ${OPENCHRIS_PASSWORD:?Defina a senha de acesso ao OpenChris}
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      PLUGGY_CLIENT_ID: ${PLUGGY_CLIENT_ID:-}
+      PLUGGY_CLIENT_SECRET: ${PLUGGY_CLIENT_SECRET:-}
+      PLUGGY_ITEM_IDS: ${PLUGGY_ITEM_IDS:-}
+      OPENCHRIS_APP_TOKEN: ${OPENCHRIS_APP_TOKEN:-}
+      OPENCHRIS_CARTEIRA: ${OPENCHRIS_CARTEIRA:-}
     volumes:
-      - memory_data:/var/lib/postgresql/data
+      - web-state:/var/lib/openchris
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U conselho -d conselho_demo"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
-  app:
-    build: .
-    environment:
-      DATABASE_URL: postgres://conselho:synthetic-only@postgres:5432/conselho_demo?sslmode=disable
-      DEMO_ONLY: "true"
-      LISTEN_ADDR: :8080
-      DEMO_PASSWORD: demo-conselho
-      TELEGRAM_SECRET: synthetic-webhook
-      BENCH_TOKEN: stack-benchmark-local
-    ports:
-      - "127.0.0.1:18480:8080"
-    depends_on:
-      postgres:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/healthz"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/readyz', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
 volumes:
-  memory_data:
+  web-state:

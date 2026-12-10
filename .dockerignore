@@ -1,10 +1,6 @@
-.git
-.tools
-.runtime
-.env*
-.superpowers
-bench/.venv
-bench/.tmp
-evidence
-docs
-*.docx
+**
+!requirements.txt
+!openchris/
+!openchris/**
+**/__pycache__/
+**/*.pyc

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0a0b0f">
+  <title>Entrar, OpenChris</title>
+  <link rel="icon" href="{{ url_for('static', filename='marca.svg', v=versao) }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='tokens.css', v=versao) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='base.css', v=versao) }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='painel.css', v=versao) }}">
+</head>
+<body class="login"><main class="painel login-card">
+  <div class="marca"><img src="{{ url_for('static', filename='marca.svg', v=versao) }}" alt="" width="22" height="22">OpenChris</div>
+  <h1>Entrar</h1>
+  <form method="post" class="formulario" style="grid-template-columns:1fr"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label class="campo" for="password">Senha<input id="password" name="password" type="password" autocomplete="current-password" required autofocus></label>
+    {% if error %}<p class="erro" role="alert">{{ error }}</p>{% endif %}
+    <button class="btn btn--cheio">Entrar</button>
+  </form>
+</main></body></html>

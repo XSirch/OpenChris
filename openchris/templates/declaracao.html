@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block titulo %}Declaração de {{ r.ano }}{% endblock %}
+{% block conteudo %}
+<h1 class="visually-hidden">Imposto de renda, ano-calendário {{ r.ano }}</h1>
+<div class="painel-topo declaracao-topo">
+  <nav class="anos" aria-label="Ano-calendário">
+    <a class="btn btn--quieto" href="/imposto">Voltar</a>
+    {% for a in anos %}<a class="btn{% if a == r.ano %} btn--cheio{% endif %}" href="/imposto/ano?ano={{ a }}"{% if a == r.ano %} aria-current="page"{% endif %}>{{ a }}</a>{% endfor %}
+  </nav>
+  <div class="anos">
+    <a class="btn" href="/imposto/ano.csv?ano={{ r.ano }}" download>Baixar planilha</a>
+    <button type="button" class="btn" id="imprimir">Imprimir ou salvar em PDF</button>
+  </div>
+</div>
+<p class="so-impressao"><b>OpenChris · Imposto de renda, ano-calendário {{ r.ano }}</b> (declaração de {{ r.ano + 1 }}), posição até {{ r.ate|data }}.</p>
+
+<div class="heroi" style="align-items:start">
+  <section class="painel">
+    <p class="figura-rotulo">Ano-calendário {{ r.ano }}{% if not r.fechado %}, até {{ r.ate|data }}{% endif %}</p>
+    <p class="figura">{{ r.imposto|din }}</p>
+    <p class="nota" style="margin-top:var(--space-sm);max-width:62ch">Imposto estimado sobre vendas na bolsa em {{ r.ano }}, pago por DARF (código 6015) mês a mês. Rascunho para preencher a declaração de {{ r.ano + 1 }}: confira com os informes de rendimentos das corretoras.</p>
+  </section>
+  <dl class="faixa" style="grid-template-columns:1fr">
+    <div><dt>Resultado das vendas</dt><dd class="{{ r.resultado|tom }}">{{ r.resultado|din(true) }}</dd><dd>em {{ r.vendido|din }} vendidos</dd></div>
+    <div><dt>Lucro isento</dt><dd>{{ r.isento|din }}</dd><dd>ações, em meses com vendas até R$ 20 mil</dd></div>
+    <div><dt>Prejuízo a compensar em {{ '31/12' if r.fechado else r.ate|data('%d/%m') }}</dt><dd class="{{ 'perda' if r.prejuizo_final > 0.005 else '' }}">{{ r.prejuizo_final|din }}</dd><dd>passa para {{ r.ano + 1 }}</dd></div>
+  </dl>
+</div>
+
+{% for a in r.avisos %}<p class="aviso">{{ a }}</p>{% endfor %}
+
+<section class="painel" aria-labelledby="t-rv">
+  <h2 id="t-rv">Renda variável, mês a mês</h2>
+  <p class="nota">Ficha “Renda Variável → Operações Comuns / Day Trade” e “Operações Fundos Invest. Imob.”. As barras são o resultado de cada mês; a linha é o prejuízo acumulado a compensar.</p>
+  <div class="echart sem-impressao" data-grafico="irMeses" role="img" aria-label="Resultado das vendas por mês em {{ r.ano }}{% for q in r.quadros if q.movimento %}; {{ q.nome }}: {% for l in q.meses if l.vendas %}{{ l.nome }} {{ l.resultado|brl(true) }}{% if not loop.last %}, {% endif %}{% endfor %}{% endfor %}"></div>
+  {% for q in r.quadros %}
+  {% if q.movimento or q.saldo_inicial or q.saldo_final %}
+  <h3 class="subtitulo">{{ q.nome }} <small>{{ q.detalhe }}, alíquota {{ q.aliquota|pct(0) }}</small></h3>
+  <div class="rolagem"><table>
+    <thead><tr><th scope="col">Mês</th><th scope="col" class="n">Vendas</th><th scope="col" class="n">Resultado</th><th scope="col" class="n">Lucro isento</th><th scope="col" class="n">Prejuízo compensado</th><th scope="col" class="n">Imposto devido</th><th scope="col" class="n">Prejuízo a compensar</th></tr></thead>
+    <tbody>
+    <tr><th scope="row">Saldo de {{ r.ano - 1 }}</th><td colspan="5"></td><td class="n"><b>{{ q.saldo_inicial|din }}</b></td></tr>
+    {% for l in q.meses %}
+    <tr{% if l.futuro %} class="futuro"{% endif %}><th scope="row">{{ l.nome }}</th>
+      {% if l.futuro %}<td colspan="6" class="n"><small>ainda não aconteceu</small></td>
+      {% else %}<td class="n">{{ l.vendas|din }}</td><td class="n {{ l.resultado|tom }}">{{ l.resultado|din(true) }}</td><td class="n">{{ l.isento|din }}</td>
+      <td class="n">{{ l.compensado|din }}</td><td class="n">{{ l.imposto|din }}</td><td class="n"><b>{{ l.saldo|din }}</b></td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row">Total de {{ r.ano }}</th><td class="n">{{ q.vendas|din }}</td><td class="n {{ q.resultado|tom }}">{{ q.resultado|din(true) }}</td><td class="n">{{ q.isento|din }}</td><td class="n">{{ q.compensado|din }}</td><td class="n">{{ q.imposto|din }}</td><td class="n"><b>{{ q.saldo_final|din }}</b></td></tr></tfoot>
+  </table></div>
+  {% endif %}
+  {% endfor %}
+  {% if not r.quadros|selectattr('movimento')|list %}<p class="nota" style="margin-top:var(--space-md)">Nenhuma venda registrada em {{ r.ano }}.</p>{% endif %}
+  {% if r.isento %}<p class="nota" style="margin-top:var(--space-md)">O lucro isento de {{ r.isento|din }} vai em “Rendimentos Isentos e Não Tributáveis”, linha 20 (ganhos em ações até R$ 20 mil por mês); o programa da Receita transporta esse valor da ficha de renda variável.</p>{% endif %}
+</section>
+
+<section class="painel" aria-labelledby="t-bens">
+  <h2 id="t-bens">Bens e Direitos em {{ '31/12/' ~ r.ano if r.fechado else r.ate|data }}</h2>
+  <p class="nota">Ações, FIIs e ETFs entram pelo custo de aquisição (quantidade × preço médio), não pelo valor de mercado. Os códigos são os da tabela da Receita; confira o CNPJ de cada ativo no informe da corretora.</p>
+  {% if r.bens %}
+  <div class="echart sem-impressao" data-grafico="irBens" style="height:{{ 70 + r.bens|length * 26 }}px" role="img" aria-label="Custo de aquisição por ativo: {% for b in r.bens %}{{ b.ticker }} {{ b.custo|brl }}{% if not loop.last %}, {% endif %}{% endfor %}"></div>
+  <dl class="faixa" style="margin-top:var(--space-md)">
+    {% for t in r.por_tipo %}<div><dt>{{ t.rotulo }}</dt><dd>{{ t.custo|din }}</dd><dd>grupo {{ t.grupo }}, código {{ t.codigo }}</dd></div>{% endfor %}
+  </dl>
+  <div class="rolagem" style="margin-top:var(--space-md)"><table>
+    <thead><tr><th scope="col">Ativo</th><th scope="col">Grupo / código</th><th scope="col">Discriminação</th><th scope="col" class="n">Situação em 31/12/{{ r.ano - 1 }}</th><th scope="col" class="n">Situação em {{ '31/12/' ~ r.ano if r.fechado else r.ate|data }}</th></tr></thead>
+    <tbody>
+    {% for b in r.bens %}
+    <tr><th scope="row">{{ b.ticker }}<small>{{ b.rotulo }}</small></th><td>{{ b.grupo }} / {{ b.codigo }}</td>
+      <td class="discriminacao">{{ b.discriminacao }}{% if b.incompleto %} <small class="perda">custo incompleto</small>{% endif %}</td>
+      <td class="n">{% if b.anterior is none %}<small>da declaração anterior</small>{% else %}{{ b.anterior|din }}{% endif %}</td>
+      <td class="n"><b>{{ b.custo|din }}</b></td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row" colspan="3">Total</th><td class="n">{% if r.custo_anterior is none %}—{% else %}{{ r.custo_anterior|din }}{% endif %}</td><td class="n"><b>{{ r.custo_total|din }}</b></td></tr></tfoot>
+  </table></div>
+  <p class="nota" style="margin-top:var(--space-md)">Aqui só entra o que é negociado na bolsa. Renda fixa, Tesouro, previdência, criptomoedas e saldos de conta vêm dos informes dos bancos e corretoras.</p>
+  {% else %}<p class="nota" style="margin-top:var(--space-md)">Sem posições de bolsa registradas para {{ r.ano }}.</p>{% endif %}
+</section>
+
+{% if r.vendas %}
+<section class="painel" aria-labelledby="t-vendas-ano">
+  <h2 id="t-vendas-ano">Vendas de {{ r.ano }}</h2>
+  <div class="rolagem" style="margin-top:var(--space-md)"><table>
+    <thead><tr><th scope="col">Ativo</th><th scope="col">Data</th><th scope="col">Grupo</th><th scope="col" class="n">Qtd.</th><th scope="col" class="n">Preço</th><th scope="col" class="n">Preço médio</th><th scope="col" class="n">Custos</th><th scope="col" class="n">Valor</th><th scope="col" class="n">Resultado</th></tr></thead>
+    <tbody>
+    {% for v in r.vendas %}
+    <tr><th scope="row">{{ v.ticker }}<small>{{ v.instituicao }}{% if v.estimado %}, preço estimado{% endif %}</small></th><td>{{ v.data|data }}</td><td>{{ nomes[v.grupo] if v.grupo else 'a definir' }}</td>
+      <td class="n">{{ v.quantidade|numero(0) if v.quantidade else '' }}</td><td class="n">{{ v.preco|brl }}</td><td class="n">{{ v.preco_medio|brl }}</td>
+      <td class="n">{{ v.custos|brl }}</td><td class="n">{{ v.valor|din }}</td><td class="n {{ v.resultado|tom }}"><b>{{ v.resultado|din(true) }}</b></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block titulo %}Posições{% endblock %}
+{% block conteudo %}
+<h1 class="visually-hidden">Posições</h1>
+<dl class="faixa">
+  <div><dt>Renda variável</dt><dd>{{ p.rv_total.valor|din }}</dd><dd>{% if p.rv_total.var_dia is not none %}<span class="{{ p.rv_total.ganho_dia|tom }}">{{ p.rv_total.ganho_dia|din(true) }} ({{ p.rv_total.var_dia|pct(2, true) }})</span> no dia, {% endif %}{{ p.rv|length }} posições</dd></div>
+  <div><dt>Resultado da renda variável</dt><dd class="{{ p.rv_total.lucro|tom }}">{{ p.rv_total.lucro|din(true) }}</dd><dd>{{ p.rv_total.rentab|pct(1, true) }} sobre o custo, sem proventos</dd></div>
+  <div><dt>Renda fixa e fundos</dt><dd>{{ p.rf_total.saldo|din }}</dd><dd>{{ p.rf|length }} aplicações</dd></div>
+  <div><dt>Rendimento da renda fixa</dt><dd class="{{ p.rf_total.rendimento|tom }}">{{ p.rf_total.rendimento|din(true) }}</dd><dd>acumulado sobre o aplicado</dd></div>
+</dl>
+
+<section class="painel" aria-labelledby="t-rv" id="rv">
+  <div class="painel-topo"><div><h2 id="t-rv">Renda variável</h2><p class="nota">{% if p.cotado_em %}Cotações de {{ p.cotado_em|data('%d/%m às %H:%M') }}, com alguns minutos de atraso.{% else %}Preço do último fechamento informado pela Pluggy.{% endif %}{% if p.notas_data %} Notas do Diagrama do Cerrado de {{ p.notas_data|data }}.{% endif %} Clique no cabeçalho para ordenar.</p></div></div>
+  <div class="rolagem"><table class="ordenavel">
+    <thead><tr><th scope="col"><button type="button" class="ordena" data-tipo="t">Ativo<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></th><th scope="col">Classe</th><th scope="col">Instituição</th><th scope="col" class="n"><button type="button" class="ordena">Qtd.<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></th><th scope="col" class="n">Preço</th><th scope="col" class="n"><button type="button" class="ordena">Dia<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></th><th scope="col" class="n" aria-sort="descending"><button type="button" class="ordena">Valor<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></th><th scope="col" class="n">Preço médio</th><th scope="col" class="n">Custo</th><th scope="col" class="n"><button type="button" class="ordena">Resultado<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></th><th scope="col" class="n"><button type="button" class="ordena">Rentab.<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></th><th scope="col" class="n"><button type="button" class="ordena">% RV<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></th><th scope="col" class="n"><button type="button" class="ordena">Nota AUVP<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button></th></tr></thead>
+    <tbody>
+    {% for a in p.rv|sort(attribute='valor', reverse=true) %}
+    <tr><th scope="row" data-s="{{ a.ticker }}"><i class="ponto" style="--cor: {{ a.classe|cor }}"></i>{{ a.ticker }}{% if a.obs %}<small>{{ a.obs }}</small>{% endif %}</th>
+      <td>{{ a.classe }}{% if a.indexador %}<small>{{ a.indexador }}</small>{% endif %}</td><td>{{ a.instituicao }}</td>
+      <td class="n" data-s="{{ a.quantidade or 0 }}">{{ a.quantidade|numero(0) }}</td><td class="n">{{ a.preco|brl }}</td>
+      <td class="n {{ a.var_dia|tom }}" data-s="{{ a.var_dia if a.var_dia is not none else -99 }}">{{ a.var_dia|pct(2, true) }}</td>
+      <td class="n" data-s="{{ a.valor }}"><b>{{ a.valor|din }}</b></td>
+      <td class="n">{{ a.preco_medio|brl }}</td><td class="n">{{ a.custo|din }}</td>
+      <td class="n {{ a.lucro|tom }}" data-s="{{ a.lucro if a.lucro is not none else 0 }}">{{ a.lucro|din(true) }}</td>
+      <td class="n {{ a.rentab|tom }}" data-s="{{ a.rentab if a.rentab is not none else -99 }}">{{ a.rentab|pct(1, true) }}{% if a.rentab is not none %}<span class="diverge" aria-hidden="true"><span class="{{ 'neg' if a.rentab < 0 else '' }}" style="transform:scaleX({{ '%.3f'|format([[a.rentab / 0.3, -1]|max, 1]|min) }})"></span></span>{% endif %}</td>
+      <td class="n" data-s="{{ a.pct or 0 }}">{{ a.pct|pct }}</td>
+      <td class="n" data-s="{{ a.nota if a.nota is not none else -1 }}">{{ a.nota if a.nota is not none else '' }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row">Total</th><td></td><td></td><td></td><td></td><td class="n {{ p.rv_total.var_dia|tom }}">{{ p.rv_total.var_dia|pct(2, true) }}</td><td class="n">{{ p.rv_total.valor|din }}</td><td></td>
+      <td class="n">{{ p.rv_total.custo|din }}</td><td class="n {{ p.rv_total.lucro|tom }}">{{ p.rv_total.lucro|din(true) }}</td>
+      <td class="n {{ p.rv_total.rentab|tom }}">{{ p.rv_total.rentab|pct(1, true) }}</td><td></td><td></td></tr></tfoot>
+  </table></div>
+</section>
+
+<div class="grade">
+  <section class="painel c7" aria-labelledby="t-mapa">
+    <h2 id="t-mapa">Mapa da renda variável</h2>
+    <p class="nota">Tamanho pelo valor da posição; cor pela rentabilidade sobre o preço médio.</p>
+    <div class="echart alto" data-grafico="mapa" role="img" aria-label="Mapa das posições de renda variável; os valores estão na tabela"></div>
+    <div class="escala" aria-hidden="true"><span>−30%</span><i></i><span>+30%</span></div>
+  </section>
+  <section class="painel c5" aria-labelledby="t-lucros">
+    <h2 id="t-lucros">Lucro ou prejuízo por ativo</h2>
+    <p class="nota">Em reais, sobre o custo. Não inclui proventos recebidos.</p>
+    <div class="echart alto" data-grafico="lucros" role="img" aria-label="Lucro ou prejuízo por ativo; os valores estão na tabela"></div>
+  </section>
+  <section class="painel c4" aria-labelledby="t-venc">
+    <h2 id="t-venc">Vencimentos da renda fixa</h2>
+    <p class="nota">Saldo que vence em cada ano, separado entre reserva e diagrama.</p>
+    <div class="echart" data-grafico="vencimentos" role="img" aria-label="Vencimentos por ano: {% for v in p.vencimentos %}{{ v.ano }} {{ (v.reserva + v.diagrama)|brl }}{% if not loop.last %}, {% endif %}{% endfor %}"></div>
+  </section>
+  <section class="painel c4" aria-labelledby="t-emis">
+    <h2 id="t-emis">Concentração por emissor</h2>
+    <p class="nota">CDB, LCI e LCA somados por emissor, como parcela do limite de {{ p.limite_fgc|brl }} do FGC.</p>
+    <div class="echart" data-grafico="emissores" role="img" aria-label="Concentração por emissor: {% for e in p.emissores %}{{ e.nome }} {{ e.valor|brl }}{% if not loop.last %}, {% endif %}{% endfor %}"></div>
+  </section>
+  <section class="painel c4" aria-labelledby="t-prox">
+    <h2 id="t-prox">Vencem em até 12 meses</h2>
+    <ul class="lista-simples">
+      {% for a in p.proximos_vencimentos %}
+      <li><span>{{ a.nome.split(' - ')[0] }}, {{ a.emissor.split(' - ')[0].split(' S.A')[0]|title or a.instituicao }}</span><b>{{ a.saldo|din }}</b><em>{{ a.vencimento|data('%d/%m/%y') }}, em {{ a.dias }} dias</em></li>
+      {% else %}<li><span>Nenhuma aplicação vence nos próximos 12 meses.</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+</div>
+
+{% set c = p.custos %}
+{% if c %}
+<section class="painel" aria-labelledby="t-ops" id="operacoes">
+  <h2 id="t-ops">Compras e vendas desde {{ c.base_em|data }}</h2>
+  <p class="nota" style="max-width:110ch">O preço médio é calculado aqui, somando todas as corretoras. A cada atualização da Pluggy, quantidade maior vira compra e menor vira venda (que vai para a aba Imposto). Sem compra pendente com preço, vale o fechamento do dia: corrija pelo preço da nota. Bonificação e desdobramento entram com preço 0.{% if c.sem_preco_base %} Sem preço médio na base: {{ c.sem_preco_base|join(', ') }}.{% endif %}</p>
+  {% if erro_operacao %}<p class="aviso erro" role="alert" style="margin-top:var(--space-md)">{{ erro_operacao }}</p>{% endif %}
+  <div class="rolagem" style="margin-top:var(--space-md)"><table>
+    <thead><tr><th scope="col">Ativo</th><th scope="col">Data</th><th scope="col">Operação</th><th scope="col" class="n">Qtd.</th><th scope="col" class="n">Preço</th><th scope="col">Origem</th><th scope="col">Corrigir pela nota</th></tr></thead>
+    <tbody>
+    {% for o in c.operacoes %}
+    <tr><th scope="row">{{ o.ticker }}<small>{{ o.instituicao }}</small></th><td>{{ o.data[8:10] }}/{{ o.data[5:7] }}/{{ o.data[:4] }}</td>
+      <td>{{ o.tipo|capitalize }}</td><td class="n">{{ o.qtd|numero(0) }}</td><td class="n">{{ o.preco|brl }}</td>
+      <td>{% if o.origem == 'estimado' %}<span class="chip perda">fechamento, a confirmar</span>{% else %}{{ o.origem }}{% endif %}</td>
+      <td><form method="post" action="/posicoes/operacoes/{{ o.id }}" class="corrigir"><input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="date" name="data" value="{{ o.data }}" aria-label="Data do pregão"><input name="preco" inputmode="numeric" placeholder="0,00" aria-label="Preço da nota" data-mascara="moeda" autocomplete="off" required>
+        <button class="btn">Salvar</button></form></td></tr>
+    {% else %}<tr><td colspan="7">Nenhuma compra ou venda desde a base. As próximas aparecem aqui depois da atualização das 8h.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<section class="painel" aria-labelledby="t-rf" id="rf">
+  <div class="painel-topo"><div><h2 id="t-rf">Renda fixa e fundos</h2><p class="nota">Saldos brutos informados pelas instituições.</p></div></div>
+  <div class="rolagem"><table class="longo">
+    <thead><tr><th scope="col">Aplicação</th><th scope="col">Classe</th><th scope="col">Instituição</th><th scope="col">Taxa</th><th scope="col">Vencimento</th><th scope="col" class="n">Aplicado</th><th scope="col" class="n">Saldo</th><th scope="col" class="n">Líquido</th><th scope="col" class="n">Rendimento</th><th scope="col" class="n">12 meses</th><th scope="col" class="n">% do bloco</th></tr></thead>
+    <tbody>
+    {% for a in p.rf %}
+    <tr><th scope="row"><i class="ponto" style="--cor: {{ a.classe|cor }}"></i>{{ a.nome }}{% if a.obs %}<small>{{ a.obs }}</small>{% endif %}</th>
+      <td>{{ a.classe }}{% if a.indexador %}<small>{{ a.indexador }}</small>{% endif %}</td><td>{{ a.instituicao }}</td>
+      <td>{{ a.taxa or '' }}</td><td>{% if a.vencimento %}{{ a.vencimento|data }}<small>em {{ a.dias|numero(0) }} dias</small>{% else %}sem vencimento{% endif %}</td>
+      <td class="n">{{ a.aplicado|din }}</td><td class="n"><b>{{ a.saldo|din }}</b></td><td class="n">{{ a.liquido|din }}</td>
+      <td class="n {{ a.rendimento|tom }}">{{ a.rendimento|din(true) }}</td><td class="n">{{ a.rentab_12m|pct }}</td><td class="n">{{ a.pct|pct }}</td></tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><th scope="row">Total</th><td></td><td></td><td></td><td></td><td class="n">{{ p.rf_total.aplicado|din }}</td>
+      <td class="n">{{ p.rf_total.saldo|din }}</td><td></td><td class="n {{ p.rf_total.rendimento|tom }}">{{ p.rf_total.rendimento|din(true) }}</td><td></td><td></td></tr></tfoot>
+  </table></div>
+</section>
+{% endblock %}
