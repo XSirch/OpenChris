@@ -59,6 +59,17 @@ def registrar(venda):
     return venda
 
 
+def registrada(ticker, instituicao, quantidade, quando, ligadas=()):
+    """A venda lançada pela nota (não estimada) que corresponde à detectada pela Pluggy: mesmo ticker,
+    corretora e quantidade, até 10 dias de diferença, e ainda não ligada a uma operação do livro."""
+    for v in carregar():
+        if (not v.get("estimado") and v.get("id") and v["id"] not in ligadas and v["ticker"] == ticker
+                and v.get("instituicao") in (None, "", instituicao) and abs(float(v["quantidade"]) - quantidade) < 1e-9
+                and abs((date.fromisoformat(v["data"]) - quando).days) <= 10):
+            return v
+    return None
+
+
 def registrar_com_id(ident, venda):
     """Venda detectada automaticamente (custos.py), com o mesmo id da operação no livro."""
     vendas = [v for v in carregar() if v.get("id") != ident]

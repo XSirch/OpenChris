@@ -124,8 +124,14 @@ def reconciliar(raw, cfg, hoje=None):
             origem = "estimado"
         op = {"id": secrets.token_hex(4), "data": hoje.isoformat(), "ticker": tk, "instituicao": inst,
               "tipo": "compra" if delta > 0 else "venda", "qtd": abs(delta), "preco": preco, "origem": origem}
+        nota = None
         if op["tipo"] == "venda":
             op["preco_medio"] = posicoes(livro).get(tk, {}).get("pm")
+            nota = imposto.registrada(tk, inst, op["qtd"], hoje, {o["id"] for o in livro["operacoes"]})
+        if nota:  # já lançada pela nota: a Pluggy confirma a venda em vez de criar outra
+            op.update(id=nota["id"], data=nota["data"], preco=float(nota["preco"]), origem="nota")
+            imposto.atualizar(nota["id"], obs=f"lançada pela nota e confirmada pela Pluggy em {hoje:%d/%m/%Y}")
+        elif op["tipo"] == "venda":
             imposto.registrar_com_id(op["id"], {
                 "data": op["data"], "ticker": tk, "instituicao": inst, "quantidade": op["qtd"], "preco": preco,
                 "preco_medio": op["preco_medio"], "custos": 0, "estimado": True,

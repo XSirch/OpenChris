@@ -306,6 +306,16 @@ def test_preco_medio_automatico(tmp_path, monkeypatch):
     # Registrar pelo site a mesma venda confirma a detectada em vez de duplicar
     imposto.registrar({"data": "2026-12-09", "ticker": "HGLG11", "quantidade": 2, "preco": 140, "preco_medio": 150})
     assert sum(v["ticker"] == "HGLG11" for v in imposto.carregar()) == 1
+    # Ao contrário: a venda lançada pela nota antes de a Pluggy mostrar não ganha uma cópia estimada
+    nota = imposto.registrar({"data": "2026-12-10", "ticker": "ITUB4", "instituicao": "Nubank", "quantidade": 20,
+                              "preco": 45, "preco_medio": 43})
+    dia4 = json.loads(json.dumps(dia3))
+    dia4["items"][0]["investments"][0]["quantity"] = 50
+    op = custos.reconciliar(dia4, cfg, date(2026, 12, 11))[0]
+    itub = [v for v in imposto.carregar() if v["ticker"] == "ITUB4" and v["data"] == "2026-12-10"]
+    assert len(itub) == 1 and not itub[0].get("estimado") and "confirmada pela Pluggy" in itub[0]["obs"]
+    assert (op["id"], op["origem"], op["preco"]) == (nota["id"], "nota", 45)
+    assert custos.precos(custos.carregar())["ITUB4"] == pytest.approx(43)
 
 
 # --- Aba Ações ------------------------------------------------------------------------------------

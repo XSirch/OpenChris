@@ -16,9 +16,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORIO = "https://github.com/XSirch/OpenChris.git"
 BRANCH = "main"
-# O EasyPanel guarda uma cópia do repositório que ainda acompanha o branch antigo `painel` e não
-# sincroniza sem ele. Enquanto essa cópia não for apagada no servidor, `painel` segue igual a `main`.
-ESPELHOS = ("painel",)
 PROIBIDOS = re.compile(r"(^|/)(carteira\.local\.json|\.env(\..*)?|carteiras-auvp\.md)$|^dist/openchris/compose\.yaml$|^android/")
 PERMITIDOS = {".env.example"}
 
@@ -66,7 +63,7 @@ def main():
             return
         pai = ["-p", topo]
     commit = git("commit-tree", arvore, *pai, entrada=mensagem + "\n")
-    git("push", "-q", REPOSITORIO, f"{commit}:refs/heads/{BRANCH}", *(f"+{commit}:refs/heads/{b}" for b in ESPELHOS))
+    git("push", "-q", REPOSITORIO, f"{commit}:refs/heads/{BRANCH}")
     print(f"Publicado {commit[:7]} em {REPOSITORIO} (branch {BRANCH}).")
 
 
