@@ -151,7 +151,7 @@ def classe_base(inv, cfg):
     if inv.get("_classe"):
         return inv["_classe"]
     tipo, sub = inv.get("type"), inv.get("subtype")
-    if tipo in ("EQUITY", "ETF") and ticker(inv) in cfg["classe_por_ticker"]:
+    if ticker(inv) in cfg["classe_por_ticker"]:  # ticker de ETF ou CNPJ de fundo
         return cfg["classe_por_ticker"][ticker(inv)]
     if tipo == "EQUITY":
         if sub in SUBTIPO_ACAO:

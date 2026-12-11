@@ -79,6 +79,20 @@ def test_cotacao_substitui_o_preco_da_pluggy():
     assert sem["cotado_em"] is None and sem["rv_total"]["var_dia"] is None and sem["sem_cotacao"] == []
 
 
+def test_fundo_classificado_pelo_cnpj():
+    dados = raw()
+    dados["items"][1]["investments"].append(
+        {"type": "MUTUAL_FUND", "subtype": "INVESTMENT_FUND", "code": "11.222.333/0001-44",
+         "name": "Fundo Infra CDI FIRF", "balance": 1000})
+    sem = carteira.montar(dados, CFG, date(2026, 12, 2))
+    assert sem["avisos"] == ["11.222.333/0001-44 ainda não tem classe definida em carteira.json."]
+    cfg = {**CFG, "classe_por_ticker": {**CFG["classe_por_ticker"], "11.222.333/0001-44": "Renda Fixa"}}
+    p = carteira.montar(dados, cfg, date(2026, 12, 2))
+    assert p["avisos"] == []
+    fundo = next(a for a in p["rf"] if a["nome"] == "Fundo Infra CDI FIRF")
+    assert (fundo["classe"], fundo["indexador"]) == ("Renda Fixa", "Pós (Selic/CDI)")
+
+
 def test_series_dos_infograficos():
     dados = raw()
     dados["items"][0]["accounts"][0]["transactions"] += [
