@@ -19,7 +19,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import acoes, carteira, comparativo, cotacoes, custos, imposto, pluggy
 
-VERSAO = "painel-16"
+VERSAO = "painel-17"
 TICKER = re.compile(r"[A-Z]{4}\d{1,2}")
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 ABAS = {"visao": ("/", "Visão geral"), "posicoes": ("/posicoes", "Posições"), "movimento": ("/movimento", "Movimento"),
@@ -461,10 +461,11 @@ def create_app(config=None):
         return jsonify(ok=True, origem=para_json(carteira.origem_config()))
 
     def ler_alvo(texto):
-        """'ITUB4 11' por linha -> ([tickers], {ticker: nota}); levanta ValueError com a linha errada."""
-        ativos, notas = [], {}
+        """'ITUB4 11 15%' por linha -> ([tickers], {ticker: nota}, {ticker: peso em %}); a nota e o peso são
+        opcionais. Levanta ValueError com a linha errada."""
+        ativos, notas, pesos = [], {}, {}
         for n, linha in enumerate(texto.splitlines(), 1):
-            partes = linha.replace(";", " ").replace(",", ".").split()
+            partes = re.sub(r"\s+%", "%", linha.replace(";", " ").replace(",", ".")).split()
             if not partes:
                 continue
             tk = partes[0].upper()
@@ -473,20 +474,25 @@ def create_app(config=None):
             if tk in ativos:
                 raise ValueError(f"Linha {n}: {tk} aparece duas vezes.")
             ativos.append(tk)
-            if len(partes) > 1:
+            for parte in partes[1:]:
+                peso = parte.endswith("%")
+                if tk in (pesos if peso else notas):
+                    raise ValueError(f"Linha {n}: use “{tk} nota peso%”, por exemplo “{tk} 11 15%”.")
                 try:
-                    nota = float(partes[1])
+                    valor = float(parte.rstrip("%"))
                 except ValueError:
-                    raise ValueError(f"Linha {n}: a nota de {tk} não é um número.") from None
-                notas[tk] = int(nota) if nota.is_integer() else nota
-        return ativos, notas
+                    raise ValueError(f"Linha {n}: {'o peso' if peso else 'a nota'} de {tk} não é um número.") from None
+                (pesos if peso else notas)[tk] = int(valor) if valor.is_integer() else valor
+        return ativos, notas, pesos
 
     @app.get("/acoes/carteira")
     def carteira_alvo():
         cfg = carteira.carregar_config()
         bloco = cfg.get("acoes") or {}
         notas = cfg.get("notas_auvp") or {}
-        alvo = "\n".join(f"{t} {notas[t]:g}" if t in notas else t for t in bloco.get("ativos", []))
+        pesos = acoes.pesos_fixos(cfg)
+        alvo = "\n".join(" ".join([t] + ([f"{notas[t]:g}"] if t in notas else []) + ([f"{pesos[t]:g}%"] if t in pesos else []))
+                         for t in bloco.get("ativos", []))
         return pagina("acoes", modelo="carteira_alvo", alvo=alvo, vender="\n".join(bloco.get("vender", [])),
                       origem=carteira.origem_config(), versoes=len(carteira.versoes_config()),
                       erro=session.pop("erro_carteira", None), salvo=session.pop("carteira_salva", None),
@@ -497,8 +503,8 @@ def create_app(config=None):
         cfg = copy.deepcopy(carteira.carregar_config())
         bloco = cfg.setdefault("acoes", {})
         try:
-            ativos, notas = ler_alvo(request.form.get("alvo", ""))
-            vender, _ = ler_alvo(request.form.get("vender", ""))
+            ativos, notas, pesos = ler_alvo(request.form.get("alvo", ""))
+            vender = ler_alvo(request.form.get("vender", ""))[0]
             if not ativos:
                 raise ValueError("A carteira-alvo precisa de pelo menos uma ação.")
             novos = [t for t in ativos if t not in bloco.get("ativos", [])]
@@ -511,7 +517,7 @@ def create_app(config=None):
         hoje = datetime.now(pluggy.FUSO).date().isoformat()
         if ativos != bloco.get("ativos"):
             bloco["ativado_em"] = hoje
-        bloco["ativos"], bloco["vender"] = ativos, vender
+        bloco["ativos"], bloco["vender"], bloco["pesos"] = ativos, vender, pesos
         antigas = cfg.get("notas_auvp") or {}
         if any(antigas.get(t) != n for t, n in notas.items()):
             cfg["notas_auvp_data"] = hoje

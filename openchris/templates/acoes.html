@@ -16,11 +16,11 @@
       <details class="como">
         <summary>Como funciona</summary>
         <ul class="nota">
-          <li>O peso de cada ação é proporcional à nota dela no Diagrama do Cerrado (notas_auvp). Nota zero ou negativa dá peso zero; ação sem nota fica com a média das outras até a nota ser preenchida.</li>
+          <li>{% if e.pesos_fixos %}O peso de cada ação foi definido à mão na carteira-alvo. A nota AUVP fica só para consulta.{% else %}O peso de cada ação é proporcional à nota dela no Diagrama do Cerrado (notas_auvp). Nota zero ou negativa dá peso zero; ação sem nota fica com a média das outras até a nota ser preenchida.{% endif %}</li>
           <li>O aporte vai para as que estão mais abaixo do peso; nada precisa ser vendido para rebalancear.</li>
           <li>O que está em ações nacionais e não faz parte da lista é vendido quando a cotação chega ao seu preço médio, depois de {{ e.prazo_meses }} meses ou na hora, se você marcou a venda como decidida. O prejuízo vai para a aba Imposto e abate o IR.</li>
           <li>Venda de ação com lucro só é sugerida enquanto as vendas de ações do mês ficam abaixo de R$ 20 mil. As ordens são suas, na corretora.</li>
-          <li>A lista e as notas se editam em <a href="/acoes/carteira">Editar carteira-alvo</a>; vale na hora, sem novo deploy.</li>
+          <li>A lista, as notas e os pesos se editam em <a href="/acoes/carteira">Editar carteira-alvo</a>; vale na hora, sem novo deploy.</li>
         </ul>
       </details>
     </div>
@@ -89,7 +89,7 @@
         <tbody>
         {% for l in e.linhas %}
         <tr><th scope="row">{{ l.ticker }}<small>{{ l.emissor }}</small></th>
-          <td class="n">{% if l.sem_nota %}<small>sem nota</small>{% else %}{{ l.nota }}{% endif %}</td>
+          <td class="n">{% if l.nota is none %}<small>sem nota</small>{% else %}{{ l.nota }}{% endif %}</td>
           <td class="n">{{ l.peso|pct(1) }}</td><td class="n">{{ l.peso_atual|pct(1) }}</td><td class="n">{{ l.atual|din }}</td>
           <td class="n">{% if l.diferenca < 0 %}<small>acima, {{ (-l.diferenca)|din }}</small>{% else %}{{ l.diferenca|din }}{% endif %}</td></tr>
         {% endfor %}

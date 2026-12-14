@@ -393,6 +393,31 @@ def test_acoes_pesos_pela_nota_auvp():
     assert acoes.pesos_de({"acoes": {"ativos": ["A", "B"]}, "notas_auvp": {"A": 0, "B": -2}})[0] == {"A": .5, "B": .5}
 
 
+def test_acoes_pesos_fixos(tmp_path, monkeypatch):
+    from openchris import acoes
+    monkeypatch.setenv("OPENCHRIS_STATE", str(tmp_path))
+    cfg = {**CFG_ACOES, "notas_auvp": {"ITUB4": 10}, "acoes": {**CFG_ACOES["acoes"], "pesos": {"itub4": 30, "PETR4": 70}}}
+    # valem os pesos fixos, não a nota; PETR4 sem nota não gera aviso, porque a média não é usada
+    assert acoes.pesos_de(cfg) == ({"ITUB4": pytest.approx(.3), "PETR4": pytest.approx(.7)}, [])
+    e = acoes.calcular(carteira.montar(raw_acoes(), cfg, date(2026, 11, 15)), cfg, date(2026, 11, 15), cotacoes={"PETR4": {"preco": 30}})
+    assert e["pesos_fixos"] and e["descricao"].endswith("com peso definido à mão")
+    assert [l["ticker"] for l in e["linhas"]] == ["PETR4", "ITUB4"] and e["linhas"][0]["nota"] is None
+    # sem pesos, volta à nota
+    assert acoes.pesos_de({**cfg, "acoes": {**cfg["acoes"], "pesos": {}}})[0] == {"ITUB4": .5, "PETR4": .5}
+    for pesos, erro in (({"ITUB4": 100}, "Falta o peso de PETR4"), ({"ITUB4": 30, "PETR4": 69.5}, "somam 99,5%"),
+                        ({"ITUB4": 30, "PETR4": 60, "VALE3": 10}, "VALE3, fora"), ({"ITUB4": "30", "PETR4": 70}, "0 a 100"),
+                        ([30, 70], "objeto")):
+        assert erro in carteira.validar_config({**cfg, "acoes": {**cfg["acoes"], "pesos": pesos}}), erro
+    assert carteira.validar_config(cfg) is None
+
+
+def test_enviar_carteira_mostra_mudanca_de_pesos():
+    from tools.enviar_carteira import resumo
+    fixa = {**CFG_ACOES, "acoes": {**CFG_ACOES["acoes"], "pesos": {"ITUB4": 30, "PETR4": 70}}}
+    assert resumo(CFG_ACOES, fixa) == ["pesos: ITUB4 30%, PETR4 70%"]
+    assert resumo(fixa, CFG_ACOES) == ["pesos: voltam a vir da nota AUVP"] and resumo(fixa, fixa) == []
+
+
 def test_acoes_vendas_decididas(tmp_path, monkeypatch):
     from openchris import acoes
     monkeypatch.setenv("OPENCHRIS_STATE", str(tmp_path))
@@ -543,7 +568,9 @@ def test_carteira_salva_no_servidor_sem_deploy(tmp_path, monkeypatch):
     assert 'href="/acoes/carteira"' in c.get("/acoes").get_data(as_text=True)
     # ticker inválido, repetido e sem cotação não salvam
     for alvo, erro in (("ITUB4 11\nxx", "não parece um ticker"), ("ITUB4\nITUB4", "duas vezes"),
-                       ("ITUB4 11\nZZZZ3 2", "Sem cotação"), ("ITUB4 onze", "não é um número")):
+                       ("ITUB4 11\nZZZZ3 2", "Sem cotação"), ("ITUB4 onze", "não é um número"),
+                       ("ITUB4 11 60%\nPETR4 6", "Falta o peso de PETR4"), ("ITUB4 11 60%\nPETR4 6 30%", "somam 90%"),
+                       ("ITUB4 11 60\nPETR4 6 40", "nota peso%")):
         r = c.post("/acoes/carteira", data={"csrf_token": csrf, "alvo": alvo})
         assert r.status_code == 303 and erro in c.get("/acoes/carteira").get_data(as_text=True), erro
     assert not carteira.arquivo_config().exists()
@@ -556,6 +583,14 @@ def test_carteira_salva_no_servidor_sem_deploy(tmp_path, monkeypatch):
     h = {"Authorization": f"Bearer {TOKEN}"}
     assert [l["ticker"] for l in c.get("/api/painel", headers=h).get_json()["painel"]["acoes"]["linhas"]] == ["ITUB4", "PETR4", "SAPR4"]
     assert "Salva no servidor" in c.get("/acoes/carteira").get_data(as_text=True)
+    # pesos fixos pelo site: aparecem na edição, valem no plano e somem quando as porcentagens são apagadas
+    c.post("/acoes/carteira", data={"csrf_token": csrf, "alvo": "ITUB4 11 20%\nPETR4 6 49,5 %\nSAPR4 30,5%"})
+    assert "ITUB4 11 20%\nPETR4 6 49.5%\nSAPR4 5 30.5%" in c.get("/acoes/carteira").get_data(as_text=True)
+    plano = c.get("/api/painel", headers=h).get_json()["painel"]["acoes"]
+    assert {l["ticker"]: round(l["peso"], 3) for l in plano["linhas"]} == {"ITUB4": .2, "PETR4": .495, "SAPR4": .305}
+    assert "definido à mão" in c.get("/acoes").get_data(as_text=True)
+    c.post("/acoes/carteira/desfazer", data={"csrf_token": csrf})
+    assert not carteira.carregar_config()["acoes"].get("pesos")
     # API: lê, recusa JSON incompleto, substitui; desfazer volta à versão anterior
     corpo = c.get("/api/carteira", headers=h).get_json()
     assert corpo["origem"]["fonte"] == "servidor" and corpo["carteira"]["acoes"]["ativos"][-1] == "SAPR4"

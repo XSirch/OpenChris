@@ -2,7 +2,8 @@
 
 A carteira-alvo é a lista `acoes.ativos` de carteira.json. O peso de cada ação é proporcional à
 nota dela no Diagrama do Cerrado (`notas_auvp`); nota zero ou negativa dá peso zero, e ação sem nota
-fica com a média das notas conhecidas até a nota ser preenchida. O que está na classe
+fica com a média das notas conhecidas até a nota ser preenchida. Com `acoes.pesos` ({ticker: %}),
+valem esses pesos fixos, e a nota fica só para consulta. O que está na classe
 "Ações Nacionais" e não está na lista fica para vender: a venda é liberada quando a cotação chega
 ao preço médio ou, se não chegar, quando vence o prazo (`acoes.prazo_venda_meses`, contado de
 `acoes.ativado_em`), e então a venda com prejuízo abate o IR. Os tickers em `acoes.vender` são
@@ -45,9 +46,17 @@ def referencia(cfg):
     return (conf(cfg).get("referencia") or "AUVP11").strip().upper()
 
 
+def pesos_fixos(cfg):
+    """{ticker: %} definido à mão em `acoes.pesos`; vazio quando o peso vem da nota."""
+    return {t.strip().upper(): float(v) for t, v in (conf(cfg).get("pesos") or {}).items()}
+
+
 def pesos_de(cfg):
     """{ticker: peso} da carteira-alvo, somando 1, e os tickers sem nota (que ficaram com a média)."""
-    alvo = lista(cfg)
+    alvo, fixos = lista(cfg), pesos_fixos(cfg)
+    if fixos:
+        total = sum(fixos[t] for t in alvo)
+        return {t: fixos[t] / total for t in alvo}, []
     notas = cfg.get("notas_auvp") or {}
     conhecidas = [max(float(notas[t]), 0) for t in alvo if notas.get(t) is not None]
     media = sum(conhecidas) / len(conhecidas) if conhecidas else 1.0
@@ -224,8 +233,9 @@ def calcular(painel, cfg, hoje=None, aporte=0.0, cotacoes=None, vendas=()):
     return {"definida_em": desde,
             # data_indice, pendente, verificado_em, top e cobertura: campos antigos, para o app já instalado
             "data_indice": desde, "pendente": False, "verificado_em": None, "top": len(alvo), "cobertura": 1.0,
-            "descricao": f"{len(alvo)} ações escolhidas, uma por setor, com peso pela nota AUVP", "referencia": referencia(cfg),
-            "sem_nota": sem_nota,
+            "descricao": f"{len(alvo)} ações escolhidas, uma por setor, com peso "
+                         f"{'definido à mão' if pesos_fixos(cfg) else 'pela nota AUVP'}", "referencia": referencia(cfg),
+            "pesos_fixos": bool(pesos_fixos(cfg)), "sem_nota": sem_nota,
             "linhas": sorted(linhas, key=lambda l: -l["peso"]),
             "saindo": saindo, "vender": vender, "compras": compras, "sem_cotacao": sem_cotacao,
             "aporte": aporte, "recursos_vendas": recursos, "dinheiro": dinheiro, "sobra": sobra,

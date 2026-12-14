@@ -35,7 +35,7 @@ O painel é um site em Python (Flask), sem banco de dados, protegido por senha, 
 
 ### Ações (`/acoes`)
 
-A carteira-alvo de ações: a lista do bloco `acoes` do JSON. O peso de cada ação é proporcional à nota dela no Diagrama do Cerrado (`notas_auvp`): nota zero ou negativa dá peso zero, e ação sem nota fica com a média das notas conhecidas, com um aviso, até a nota ser preenchida. O índice a bater (`referencia`, o AUVP11) entra só na comparação. O endereço antigo, `/espelho`, redireciona para cá: a aba nasceu como uma cópia ("espelho") da carteira do índice do AUVP11 e virou uma lista própria de ações.
+A carteira-alvo de ações: a lista do bloco `acoes` do JSON. O peso de cada ação é proporcional à nota dela no Diagrama do Cerrado (`notas_auvp`): nota zero ou negativa dá peso zero, e ação sem nota fica com a média das notas conhecidas, com um aviso, até a nota ser preenchida. Se o bloco tiver `pesos`, valem esses pesos fixos e a nota fica só para consulta. O índice a bater (`referencia`, o AUVP11) entra só na comparação. O endereço antigo, `/espelho`, redireciona para cá: a aba nasceu como uma cópia ("espelho") da carteira do índice do AUVP11 e virou uma lista própria de ações.
 
 - **Aderência à carteira-alvo:** quanto a sua carteira de ações nacionais já se parece com a carteira-alvo, e uma frase com o que fazer no mês.
 - **O que fazer agora:** informe o aporte do mês e clique em **Calcular**. O painel soma o aporte ao dinheiro das vendas liberadas e compra uma ação por vez na que está mais abaixo do peso. As ordens aparecem com o código do fracionário (final F) quando a quantidade não fecha lote de 100. **Copiar ordens** copia a lista para colar na corretora, e cada ordem pode ser marcada como feita.
@@ -78,14 +78,14 @@ Campos do arquivo:
 | `compras_pendentes` | Compras ainda não liquidadas. O painel avisa quando a Pluggy já mostra a quantidade nova e deixa de usar a pendência. |
 | `posicoes_manuais` | Posições fora da Pluggy, como a previdência. |
 | `notas_auvp`, `notas_auvp_data` | Notas dos ativos no Diagrama do Cerrado e a data da consulta. |
-| `acoes` | A carteira-alvo da aba Ações: `ativos` (lista de tickers; o peso vem de `notas_auvp`), `vender` (vendas decididas), `referencia` (índice a bater), `prazo_venda_meses`, `ativado_em` e `corretora`. |
+| `acoes` | A carteira-alvo da aba Ações: `ativos` (lista de tickers; o peso vem de `notas_auvp`), `pesos` (opcional: peso fixo de cada ação em %, somando 100, no lugar da nota), `vender` (vendas decididas), `referencia` (índice a bater), `prazo_venda_meses`, `ativado_em` e `corretora`. |
 | `ir` | Prejuízo de anos anteriores a compensar (`prejuizo_anterior`, `prejuizo_anterior_ate`) e vendas antigas (`vendas`). |
 
 A planilha gerada por `C:\Fin\pluggy_sync.py` (`carteira_pluggy.xlsx`) tem a própria cópia das metas: ao mudar uma meta, mude nos dois lugares.
 
 **Para mudar a carteira sem deploy:**
 
-- **Pelo site:** Ações → *editar* (`/acoes/carteira`). Uma ação por linha com a nota AUVP (`ITUB4 11`) e as vendas decididas. Ticker novo é conferido na cotação da B3. Salvar grava `carteira.json` na pasta de estado e vale na hora, no site e no app. Cada versão anterior fica em `carteira-versoes/` (as 30 últimas) e o botão *Voltar para a versão anterior* desfaz.
+- **Pelo site:** Ações → *editar* (`/acoes/carteira`). Uma ação por linha com a nota AUVP (`ITUB4 11`) e, se quiser pesos fixos, a porcentagem em todas as linhas (`ITUB4 11 15%`), e as vendas decididas. Ticker novo é conferido na cotação da B3. Salvar grava `carteira.json` na pasta de estado e vale na hora, no site e no app. Cada versão anterior fica em `carteira-versoes/` (as 30 últimas) e o botão *Voltar para a versão anterior* desfaz.
 - **Do computador:** edite `openchris/carteira.local.json` e rode `python tools/enviar_carteira.py --url https://seu-painel --ambiente caminho/do/arquivo.env`. O script lê o token do app (`OPENCHRIS_APP_TOKEN`) sem mostrá-lo, mostra o que muda e envia o arquivo inteiro. Se o site salvou algo depois da última mudança do arquivo local, ele não envia: use `--baixar` para trazer a carteira do servidor para o arquivo local, ou `--forcar` para sobrescrever.
 
 A variável `OPENCHRIS_CARTEIRA` só precisa ser atualizada se o volume for recriado. Para gerar o valor dela:

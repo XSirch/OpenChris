@@ -57,6 +57,9 @@ def resumo(antes, depois):
     if a != d:
         sai, entra = [t for t in a if t not in d], [t for t in d if t not in a]
         linhas.append(f"carteira-alvo: entra {', '.join(entra) or '—'}; sai {', '.join(sai) or '—'}")
+    pa, pd = (antes.get("acoes") or {}).get("pesos") or {}, (depois.get("acoes") or {}).get("pesos") or {}
+    if pa != pd:
+        linhas.append("pesos: " + (", ".join(f"{t} {v:g}%" for t, v in pd.items()) or "voltam a vir da nota AUVP"))
     na, nd = antes.get("notas_auvp") or {}, depois.get("notas_auvp") or {}
     notas = [f"{t} {na.get(t)}→{nd.get(t)}" for t in sorted(set(na) | set(nd)) if na.get(t) != nd.get(t)]
     if notas:

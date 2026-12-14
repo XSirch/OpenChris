@@ -7,10 +7,10 @@
 {% if salvo %}<p class="aviso" role="status">{{ salvo }}</p>{% endif %}
 <section class="painel" aria-labelledby="t-alvo">
   <h2 id="t-alvo">Carteira-alvo</h2>
-  <p class="nota" style="max-width:68ch;margin-bottom:var(--space-md)">Uma ação por linha, com a nota do Diagrama do Cerrado depois do ticker (ex.: <code>ITUB4 11</code>). O peso de cada uma é a nota dividida pela soma das notas; nota zero ou negativa dá peso zero. Salvar grava no servidor e vale na hora, no site e no app, sem mexer no EasyPanel.</p>
+  <p class="nota" style="max-width:68ch;margin-bottom:var(--space-md)">Uma ação por linha, com a nota do Diagrama do Cerrado depois do ticker (ex.: <code>ITUB4 11</code>). O peso de cada uma é a nota dividida pela soma das notas; nota zero ou negativa dá peso zero. Para fixar os pesos à mão, acrescente a porcentagem em todas as linhas (ex.: <code>ITUB4 11 15%</code>), somando 100%; para voltar ao peso pela nota, apague as porcentagens. Salvar grava no servidor e vale na hora, no site e no app, sem mexer no EasyPanel.</p>
   <form method="post" action="/acoes/carteira" class="formulario" id="form-carteira">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label class="campo">Ações e notas
+    <label class="campo">Ações, notas e pesos
       <textarea name="alvo" spellcheck="false" autocapitalize="characters" required>{{ alvo }}</textarea>
       <span class="ajuda">Ticker novo é conferido na cotação da B3 antes de salvar.</span></label>
     <label class="campo">Vendas decididas

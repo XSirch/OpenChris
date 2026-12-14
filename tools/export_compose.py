@@ -12,7 +12,7 @@ OUTPUT = ROOT / "dist" / "openchris" / "compose.yaml"  # fora do Git: leva os da
 LOCAL = ROOT / "openchris" / "carteira.local.json"
 BINARY_ASSETS = set()
 FILES = ("__init__.py", "__main__.py", "acoes.py", "carteira.py", "carteira.json", "comparativo.py", "cotacoes.py", "custos.py", "imposto.py", "pluggy.py", "vendor.py", "web.py",
-         "templates/acoes.html", "templates/base.html", "templates/declaracao.html", "templates/imposto.html", "templates/login.html", "templates/movimento.html", "templates/posicoes.html",
+         "templates/acoes.html", "templates/base.html", "templates/carteira_alvo.html", "templates/declaracao.html", "templates/imposto.html", "templates/login.html", "templates/movimento.html", "templates/posicoes.html",
          "templates/vazio.html", "templates/visao.html", "static/graficos.js", "static/marca.svg",
          "static/tokens.css", "static/base.css", "static/painel.css", "static/painel.js")
 

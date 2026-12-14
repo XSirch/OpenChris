@@ -47,6 +47,27 @@ def origem_config():
     return {"fonte": "local" if CONFIG_LOCAL.exists() else "exemplo", "salva_em": None}
 
 
+def validar_pesos(acoes_cfg):
+    """Pesos fixos (`acoes.pesos`, em %): um por ação da lista, sem sobras, somando 100."""
+    pesos = acoes_cfg.get("pesos")
+    if not pesos:
+        return None
+    if not isinstance(pesos, dict):
+        return "acoes.pesos precisa ser um objeto com ticker e peso."
+    for t, v in pesos.items():
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not 0 <= v <= 100:
+            return f"O peso de {t} precisa ser um número de 0 a 100."
+    ativos, com_peso = {t.strip().upper() for t in acoes_cfg.get("ativos", [])}, {t.strip().upper() for t in pesos}
+    if ativos - com_peso:
+        return f"Falta o peso de {', '.join(sorted(ativos - com_peso))}. Dê um peso a todas as ações ou a nenhuma."
+    if com_peso - ativos:
+        return f"Há peso para {', '.join(sorted(com_peso - ativos))}, fora da carteira-alvo."
+    soma = sum(pesos.values())
+    if abs(soma - 100) > 0.1:
+        return "Os pesos somam " + f"{soma:g}".replace(".", ",") + "%; precisam somar 100%."
+    return None
+
+
 def validar_config(cfg):
     """Erro em texto, ou None se a carteira pode ser usada."""
     if not isinstance(cfg, dict):
@@ -60,6 +81,9 @@ def validar_config(cfg):
     if acoes_cfg is not None:
         if not isinstance(acoes_cfg, dict) or not isinstance(acoes_cfg.get("ativos", []), list):
             return "acoes.ativos precisa ser uma lista de tickers."
+        erro = validar_pesos(acoes_cfg)
+        if erro:
+            return erro
     for t, n in (cfg.get("notas_auvp") or {}).items():
         if not isinstance(n, (int, float)) or isinstance(n, bool):
             return f"A nota de {t} não é um número."
