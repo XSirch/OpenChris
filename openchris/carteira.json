@@ -68,6 +68,9 @@
     "corretora": "Nubank",
     "ativado_em": "2026-01-01"
   },
+  "aporte": {
+    "fora": []
+  },
   "ir": {
     "prejuizo_anterior": {
       "acoes": 0,

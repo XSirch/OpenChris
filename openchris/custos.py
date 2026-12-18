@@ -180,6 +180,13 @@ def corrigir(ident, preco, data=None):
     return True
 
 
+def avisos(livro):
+    """Operações com preço estimado pelo fechamento: a confirmar pelo extrato de negociação da B3."""
+    return [f"{o['ticker']} ({o['instituicao']}): {o['tipo']} de {o['qtd']:g} cotas detectada pela Pluggy em "
+            f"{date.fromisoformat(o['data']):%d/%m/%Y}, com o preço de fechamento. Falta confirmar o preço pela B3."
+            for o in (livro or {}).get("operacoes", []) if o["origem"] == "estimado"]
+
+
 def resumo(livro):
     """Para a tela: operações mais recentes primeiro e quantas ainda têm preço estimado."""
     if not livro:

@@ -18,8 +18,9 @@ from flask import Flask, Response, abort, jsonify, redirect, render_template, re
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from . import acoes, carteira, comparativo, cotacoes, custos, imposto, pluggy
+from .aporte import calcular as calcular_aporte
 
-VERSAO = "painel-17"
+VERSAO = "painel-18"
 TICKER = re.compile(r"[A-Z]{4}\d{1,2}")
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 ABAS = {"visao": ("/", "Visão geral"), "posicoes": ("/posicoes", "Posições"), "movimento": ("/movimento", "Movimento"),
@@ -297,6 +298,7 @@ def create_app(config=None):
             cfg = custos.sem_pendentes_liquidadas(cfg, livro)
             p = carteira.montar(raw, cfg, marca[-1], cotacoes.carregar(), custos.precos(livro))
             p["custos"] = custos.resumo(livro)
+            p["avisos"] = p["avisos"] + custos.avisos(livro)
             p["imposto"] = imposto.calcular(imposto.carregar(), cfg, raw, marca[-1])
             p["acoes"] = plano_acoes(p, cfg, marca[-1])
             if p["acoes"]:
@@ -432,6 +434,33 @@ def create_app(config=None):
         imposto.remover(ident)
         return resposta_api()
 
+    @app.get("/api/aporte")
+    def api_aporte():
+        """Divisão de um aporte pela carteira inteira: reserva, classes, indexadores e compras de ações."""
+        p = painel()
+        if not p:
+            return jsonify(erro="Ainda não há dados da carteira."), 409
+        try:
+            valor = decimal_br(request.args.get("valor"), "o valor do aporte")
+        except ValueError as e:
+            return jsonify(erro=str(e)), 400
+        return jsonify(aporte=para_json(plano_aporte(p, cache["cfg"], valor)))
+
+    @app.post("/api/operacoes/<ident>")
+    def api_operacoes_corrigir(ident):
+        """Corrige o preço (e a data) de uma operação do livro de preço médio pelo extrato da B3."""
+        corpo = request.get_json(silent=True) or {}
+        try:
+            preco = float(corpo["preco"])
+            quando = date.fromisoformat(corpo["data"]) if corpo.get("data") else None
+        except (KeyError, TypeError, ValueError):
+            return jsonify(erro="Envie preco (número) e, se quiser, data (AAAA-MM-DD)."), 400
+        if preco < 0:
+            return jsonify(erro="O preço não pode ser negativo."), 400
+        if not custos.corrigir(ident, preco, quando):
+            return jsonify(erro="Operação não encontrada."), 404
+        return resposta_api()
+
     @app.get("/api/acoes")
     @app.get("/api/espelho", endpoint="api_espelho")  # nome antigo, para o app já instalado
     def api_acoes():
@@ -532,13 +561,30 @@ def create_app(config=None):
         session["erro_carteira" if erro else "carteira_salva"] = erro or "Voltei para a versão anterior."
         return redirect(url_for("carteira_alvo"), code=303)
 
+    def plano_aporte(p, cfg, valor):
+        """Divisão do aporte pela carteira inteira; a parte de Ações Nacionais vira as compras da aba Ações."""
+        plano = calcular_aporte(p, cfg, valor)
+        parte = next((c["aporte"] for c in plano["classes"] if c["nome"] == acoes.CLASSE), 0.0) if plano else 0.0
+        if parte:
+            e = plano_acoes(p, cfg, datetime.now(pluggy.FUSO).date(), parte)
+            if e:
+                plano["acoes"] = {k: e[k] for k in ("compras", "vender", "dinheiro", "sobra", "recursos_vendas",
+                                                    "sem_cotacao", "corretora")} | {"aporte": parte}
+        return plano
+
     @app.get("/")
     def index():
-        return pagina("visao")
+        p, erro, valor = painel(), None, 0.0
+        try:
+            valor = decimal_br(request.args.get("aporte"), "o aporte", obrigatorio=False) or 0.0
+        except ValueError as e:
+            erro = str(e)
+        plano = plano_aporte(p, cache.get("cfg") or {}, valor) if p and valor else None
+        return pagina("visao", aporte=valor, plano_aporte=plano, erro_aporte=erro)
 
     @app.get("/posicoes")
     def posicoes():
-        return pagina("posicoes", erro_operacao=session.pop("erro_operacao", None))
+        return pagina("posicoes")
 
     @app.get("/movimento")
     def movimento():
@@ -600,17 +646,6 @@ def create_app(config=None):
     def espelho_antigo():
         """Endereço antigo da aba Ações."""
         return redirect(url_for("acoes_pagina", **request.args), code=301)
-
-    @app.post("/posicoes/operacoes/<ident>")
-    def corrigir_operacao(ident):
-        try:
-            preco = decimal_br(request.form.get("preco"), "o preço")
-            quando = date.fromisoformat(request.form["data"]) if request.form.get("data") else None
-            if not custos.corrigir(ident, preco, quando):
-                session["erro_operacao"] = "Operação não encontrada."
-        except ValueError as e:
-            session["erro_operacao"] = str(e)
-        return redirect(url_for("posicoes") + "#operacoes", code=303)
 
     @app.post("/imposto/vendas/<ident>/remover")
     def imposto_remover(ident):

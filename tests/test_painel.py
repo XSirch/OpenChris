@@ -331,6 +331,62 @@ def test_preco_medio_automatico(tmp_path, monkeypatch):
     assert custos.precos(custos.carregar())["ITUB4"] == pytest.approx(43)
 
 
+def test_operacao_estimada_avisa_e_e_corrigida_pela_api(tmp_path, monkeypatch):
+    from openchris import custos
+    monkeypatch.setenv("OPENCHRIS_STATE", str(tmp_path))
+    monkeypatch.delenv("PLUGGY_CLIENT_ID", raising=False)
+    (tmp_path / "carteira.json").write_text(json.dumps(CFG), encoding="utf-8")
+    custos.reconciliar(raw(), CFG, date(2026, 12, 5))  # base
+    dia2 = raw()
+    dia2["items"][1]["investments"][0]["quantity"] = 4  # +2 HGLG11, sem compra pendente: preço estimado
+    op = custos.reconciliar(dia2, CFG, date(2026, 12, 8))[0]
+    pluggy.gravar(pluggy.arquivo_dados(), dia2)
+    client = create_app({"OWNER_PASSWORD": "senha-de-teste-123", "SESSION_COOKIE_SECURE": False, "TESTING": True,
+                         "APP_TOKEN": TOKEN}).test_client()
+    auth = {"Authorization": f"Bearer {TOKEN}"}
+    avisos = client.get("/api/painel", headers=auth).get_json()["painel"]["avisos"]
+    assert any(a.startswith("HGLG11 (Itaú): compra de 2 cotas detectada pela Pluggy em 08/12/2026") for a in avisos)
+    assert client.post(f"/api/operacoes/{op['id']}", json={"preco": 148.5}).status_code == 401
+    assert client.post(f"/api/operacoes/{op['id']}", headers=auth, json={"preco": "x"}).status_code == 400
+    assert client.post("/api/operacoes/naoexiste", headers=auth, json={"preco": 1}).status_code == 404
+    r = client.post(f"/api/operacoes/{op['id']}", headers=auth, json={"preco": 148.5, "data": "2026-12-04"})
+    p = r.get_json()["painel"]
+    corrigida = next(o for o in p["custos"]["operacoes"] if o["id"] == op["id"])
+    assert (corrigida["preco"], corrigida["data"], corrigida["origem"]) == (148.5, "2026-12-04", "corrigido")
+    assert not any("detectada pela Pluggy" in a for a in p["avisos"])
+
+
+def test_aporte_divide_pela_carteira_inteira():
+    from openchris import aporte
+    assert aporte.nivelar({"a": 10, "b": 6, "c": 1}, 5) == {"a": 4.5, "b": 0.5}  # a maior falta primeiro
+    assert aporte.nivelar({"a": 10, "b": 6}, 20) == {"a": 10, "b": 6}
+    p = carteira.montar(raw(), CFG, date(2026, 12, 2))  # diagrama de 4.000: RF 1.500, ações 2.200, FII 300
+    a = aporte.calcular(p, CFG, 1000)
+    assert a["reserva"] == 0  # reserva já completa
+    assert {c["nome"]: c["aporte"] for c in a["classes"] if c["aporte"]} == {"Renda Fixa": 1000}
+    assert {i["nome"]: i["aporte"] for i in a["renda_fixa"]} == {"Prefixado": 500, "Pós (Selic/CDI)": 250, "IPCA+": 250}
+    # Com mais dinheiro, renda fixa e internacional ficam igualmente perto da meta; FII fora do aporte não recebe
+    cfg = {**CFG, "aporte": {"fora": ["Fundos Imobiliários"]}, "classe_por_ticker": {**CFG["classe_por_ticker"], "IVVB11": "Ações Internacionais"}}
+    a = aporte.calcular(p, cfg, 5000)
+    assert {c["nome"]: c["aporte"] for c in a["classes"] if c["aporte"]} == {"Renda Fixa": 4225, "Ações Internacionais": 775}
+    assert a["etfs"] == {"Ações Internacionais": ["IVVB11"]} and a["fora"] == ["Fundos Imobiliários"]
+    assert next(c for c in a["classes"] if c["nome"] == "Fundos Imobiliários")["fora"]
+    # A reserva vem primeiro
+    p = carteira.montar(raw(), {**CFG, "reserva": {**CFG["reserva"], "meta": 12000}}, date(2026, 12, 2))
+    a = aporte.calcular(p, CFG, 1000)
+    assert (a["reserva"], a["diagrama"]) == (800, 200)
+    assert round(a["reserva"] + sum(c["aporte"] for c in a["classes"]), 2) == 1000
+
+
+def test_aporte_no_site_e_no_app(client, tmp_path):
+    pluggy.gravar(tmp_path / "pluggy_raw.json", raw())
+    entrar(client)
+    pagina = client.get("/?aporte=1.000,00").get_data(as_text=True)
+    assert 'id="aporte"' in pagina and 'Prefixado <span class="din">R$ 500,00</span>' in pagina
+    assert "Compras e vendas desde" not in client.get("/posicoes").get_data(as_text=True)
+    assert "não é um número" in client.get("/?aporte=abc").get_data(as_text=True)
+
+
 # --- Aba Ações ------------------------------------------------------------------------------------
 
 CFG_ACOES = {**CFG, "classe_por_ticker": {**CFG["classe_por_ticker"], "BTER11": "Ações Nacionais"},

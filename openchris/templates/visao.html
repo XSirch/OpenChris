@@ -99,6 +99,43 @@
   {{ metas(p.indexadores, 'indexadores', true) }}
 </section>
 
+<section class="painel" aria-labelledby="t-aporte" id="aporte">
+  <h2 id="t-aporte">Aporte do mês</h2>
+  <p class="nota">Primeiro completa a reserva; o resto vai para as classes mais abaixo da meta, sem vender nada.{% if plano_aporte and plano_aporte.fora %} Fora do aporte: {{ plano_aporte.fora|join(', ') }}.{% endif %}</p>
+  {% if erro_aporte %}<p class="aviso erro" role="alert" style="margin-top:var(--space-sm)">{{ erro_aporte }}</p>{% endif %}
+  <form method="get" action="/#aporte" class="linha-form">
+    <label class="campo">Valor do aporte<span class="prefixo"><span aria-hidden="true">R$</span><input name="aporte" inputmode="numeric" autocomplete="off" placeholder="0,00" data-mascara="moeda" value="{{ '%.2f'|format(aporte)|replace('.', ',') if aporte else '' }}"></span></label>
+    <button class="btn btn--cheio">Dividir</button>
+  </form>
+  {% if plano_aporte %}{% set a = plano_aporte %}
+  <div class="rolagem" style="margin-top:var(--space-md)"><table>
+    <thead><tr><th scope="col">Destino</th><th scope="col" class="n">Aporte</th><th scope="col" class="n">Hoje</th><th scope="col" class="n">Meta</th><th scope="col" class="n">Depois</th></tr></thead>
+    <tbody>
+    {% if a.reserva %}
+    <tr><th scope="row"><i class="ponto" style="--cor:{{ a.nome_reserva|cor }}"></i>Reserva de emergência<small>faltavam {{ a.reserva_falta|din }} para a meta</small></th>
+      <td class="n"><b>{{ a.reserva|din }}</b></td><td class="n" colspan="3">fora do diagrama</td></tr>
+    {% endif %}
+    {% for c in a.classes %}
+    <tr{% if not c.aporte %} class="interna"{% endif %}><th scope="row"><i class="ponto" style="--cor:{{ c.nome|cor }}"></i>{{ c.nome }}
+      {%- if c.fora %}<small>fora do aporte</small>
+      {%- elif c.nome == 'Renda Fixa' and a.renda_fixa %}<small>{% for i in a.renda_fixa %}{{ i.nome }} {{ i.aporte|din }}{% if not loop.last %}, {% endif %}{% endfor %}</small>
+      {%- elif c.aporte and a.etfs.get(c.nome) %}<small>{{ a.etfs[c.nome]|join(', ') }}</small>{% endif %}</th>
+      <td class="n"><b>{{ c.aporte|din if c.aporte else '—' }}</b></td><td class="n">{{ c.pct|pct }}</td><td class="n">{{ c.meta|pct(0) }}</td><td class="n">{{ c.pct_depois|pct }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% if a.acoes and a.acoes.compras %}
+  <h3 class="subtitulo">Ações Nacionais: o que comprar</h3>
+  <ul class="lista-simples">
+    {% for c in a.acoes.compras %}<li><span><b>{{ c.qtd|numero(0) }}</b> {{ c.codigo }}</span><b>{{ c.valor|din }}</b></li>{% endfor %}
+  </ul>
+  <p class="nota">{{ (a.acoes.dinheiro - a.acoes.sobra)|din }} de {{ a.acoes.dinheiro|din }}{% if a.acoes.recursos_vendas %}, com {{ a.acoes.recursos_vendas|din }} das vendas{% endif %}; sobram {{ a.acoes.sobra|din }}. Compre pela {{ a.acoes.corretora }}. <a href="/acoes?aporte={{ '%.2f'|format(a.acoes.aporte)|replace('.', ',') }}#aporte">Ver as ordens na aba Ações</a></p>
+  {% elif a.acoes %}
+  <p class="nota" style="margin-top:var(--space-sm)">A parte de Ações Nacionais não compra nenhuma ação abaixo do peso agora; ela fica para o próximo aporte.</p>
+  {% endif %}
+  {% endif %}
+</section>
+
 <div class="grade">
   <section class="painel c7" aria-labelledby="t-comp">
     <h2 id="t-comp">Composição do patrimônio</h2>

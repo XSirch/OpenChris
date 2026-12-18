@@ -12,6 +12,8 @@ O painel é um site em Python (Flask), sem banco de dados, protegido por senha, 
 - Composição do patrimônio, evolução diária (um ponto por atualização) e divisão por instituição.
 - **Alocação e metas AUVP:** cada classe do Diagrama do Cerrado comparada com a meta, sem a reserva de emergência. Mostra quanto falta ou sobra em cada classe.
 - **Renda fixa:** divisão por indexador (pós, IPCA+, prefixado) contra as metas de indexador.
+- **Aporte do mês:** divide um valor pela carteira inteira. Primeiro completa a reserva de emergência; o resto vai para as classes mais abaixo da meta, sem vender nada (a que mais falta recebe primeiro, até ficar tão perto da meta quanto a seguinte). A parte da renda fixa sai dividida por indexador, e a de Ações Nacionais vira as compras da aba Ações. Classes em `aporte.fora` não recebem.
+- **Avisos:** entre eles, compras e vendas que a Pluggy trouxe com o preço de fechamento, a confirmar pelo extrato de negociação da B3.
 - **Reserva de emergência:** quanto já existe contra o valor-alvo.
 
 ### Posições (`/posicoes`)
@@ -19,7 +21,6 @@ O painel é um site em Python (Flask), sem banco de dados, protegido por senha, 
 - Mapa da renda variável (área pelo valor, cor pela rentabilidade) e lucro ou prejuízo por ativo.
 - Tabelas da renda variável e da renda fixa, com quantidade, valor, rentabilidade e a nota AUVP de cada ativo.
 - Vencimentos da renda fixa nos próximos 12 meses e concentração por emissor contra o limite do FGC.
-- **Compras e vendas:** o livro de preço médio, montado a partir das operações que a Pluggy mostra. Quando a Pluggy não traz o preço de uma operação, corrija o preço ou a data ali mesmo e clique em **Salvar**.
 
 ### Movimento (`/movimento`)
 
@@ -29,7 +30,7 @@ O painel é um site em Python (Flask), sem banco de dados, protegido por senha, 
 
 ### Imposto (`/imposto`)
 
-- **Vendas:** entram sozinhas quando a Pluggy mostra a posição diminuindo, com o preço de fechamento como estimativa e o preço médio do livro de compras. Confirme o preço pela nota de corretagem em **Posições** (Operações); **Remover** tira uma venda errada.
+- **Vendas:** entram sozinhas quando a Pluggy mostra a posição diminuindo, com o preço de fechamento como estimativa e o preço médio do livro de compras. O preço é confirmado pelo extrato de negociação da B3 com `tools/corrigir_operacao.py`; **Remover** tira uma venda errada.
 - **Mês a mês:** vendas, lucro ou prejuízo, prejuízo acumulado a compensar e imposto devido, separados em ações, day trade e FIIs. Vendas de ações até R$ 20 mil no mês ficam isentas.
 - **Relatório do ano** (`/imposto/ano`): o quadro de renda variável mês a mês, os DARFs, as vendas do ano e os Bens e Direitos em 31/12, com o texto de discriminação pronto para a declaração. Dá para imprimir, salvar em PDF ou baixar em planilha (`/imposto/ano.csv`).
 
@@ -79,6 +80,7 @@ Campos do arquivo:
 | `posicoes_manuais` | Posições fora da Pluggy, como a previdência. |
 | `notas_auvp`, `notas_auvp_data` | Notas dos ativos no Diagrama do Cerrado e a data da consulta. |
 | `acoes` | A carteira-alvo da aba Ações: `ativos` (lista de tickers; o peso vem de `notas_auvp`), `pesos` (opcional: peso fixo de cada ação em %, somando 100, no lugar da nota), `vender` (vendas decididas), `referencia` (índice a bater), `prazo_venda_meses`, `ativado_em` e `corretora`. |
+| `aporte` | `fora`: classes que não recebem aporte novo (por exemplo `["Fundos Imobiliários"]`). |
 | `ir` | Prejuízo de anos anteriores a compensar (`prejuizo_anterior`, `prejuizo_anterior_ate`) e vendas antigas (`vendas`). |
 
 A planilha gerada por `C:\Fin\pluggy_sync.py` (`carteira_pluggy.xlsx`) tem a própria cópia das metas: ao mudar uma meta, mude nos dois lugares.
@@ -138,8 +140,12 @@ Com `OPENCHRIS_APP_TOKEN` definido, o servidor liga as rotas abaixo, usadas por 
 | `GET /api/painel` | O painel inteiro em JSON (com ETag). |
 | `POST /api/atualizar` | Busca os dados na Pluggy e as cotações agora. |
 | `GET /api/acoes?aporte=1000,00` | O plano da aba Ações para um aporte. |
+| `GET /api/aporte?valor=1000,00` | A divisão de um aporte pela carteira inteira: reserva, classes, indexadores da renda fixa e compras de ações. |
+| `POST /api/operacoes/<id>` | Corrige o preço (`preco`) e, se vier, a data (`data`, AAAA-MM-DD) de uma operação do livro de preço médio. |
 | `POST /api/vendas/<id>/remover` | Remove uma venda da aba Imposto. |
 | `GET /api/carteira` | A carteira em uso e de onde ela veio (servidor, variável ou arquivo). |
 | `POST /api/carteira` | Substitui a carteira inteira pelo JSON enviado (usado por `tools/enviar_carteira.py`). |
+
+Para corrigir uma operação estimada pelo extrato da B3: `python tools/corrigir_operacao.py --url https://seu-painel --ambiente caminho/do/arquivo.env` lista as operações (as de preço estimado marcadas), e `... ID PRECO AAAA-MM-DD` grava o preço e a data do pregão.
 
 `/api/espelho` e o campo `espelho` do painel são os nomes antigos da aba Ações, mantidos para versões antigas do app.
