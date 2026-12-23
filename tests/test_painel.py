@@ -815,3 +815,15 @@ def test_conexao_refeita_reconhece_a_mesma_posicao(tmp_path, monkeypatch):
 def test_banco_pelo_conector_direto():
     assert pluggy.instituicao({"connector": {"name": "Itaú"}}, [{"name": "Conta Corrente"}]) == "Itaú"
     assert pluggy.instituicao({"connector": {"name": "MeuPluggy"}}, [{"name": "itau"}]) == "Itaú"
+
+
+def test_onde_esta_a_reserva():
+    r = carteira.RESERVA
+    rv = [{"classe": r, "ticker": "GPOS11", "instituicao": "Itaú", "valor": 300.0}, {"classe": "Renda Fixa", "ticker": "NB1011", "instituicao": "Nubank", "valor": 900.0}]
+    papel = {"classe": r, "tipo": "CDB", "emissor": "NU FINANCEIRA S.A. - SOCIEDADE DE CREDITO", "nome": "CDB", "instituicao": "Nubank"}
+    rf = [{**papel, "saldo": 250.0}, {**papel, "saldo": 150.0}, {**papel, "emissor": "BANCO EXEMPLO S/A", "saldo": 60.0},
+          {**papel, "tipo": "TREASURY", "emissor": "", "nome": "Tesouro Selic 2031 (LFT)", "instituicao": "BTG Pactual", "saldo": 40.0}]
+    onde = carteira.onde_reserva(rv, rf, 1000)
+    assert [(o["nome"], o["valor"], o["papeis"], o["pct"]) for o in onde] == [
+        ("CDB Nu Financeira", 400, 2, 0.4), ("GPOS11", 300, 1, 0.3), ("CDB Banco Exemplo", 60, 1, 0.06), ("Tesouro Selic 2031", 40, 1, 0.04)]
+    assert sum(o["pct"] for o in carteira.onde_reserva(rv, rf, 400)) == pytest.approx(1)  # acima da meta, o anel fecha

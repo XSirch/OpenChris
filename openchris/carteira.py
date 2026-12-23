@@ -8,6 +8,7 @@ import copy
 import gzip
 import json
 import os
+import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -396,6 +397,25 @@ def metas(valores, alvos, total):
     return linhas
 
 
+def onde_reserva(rv, rf, meta):
+    """Onde a reserva está, do maior para o menor: papéis do mesmo emissor na mesma instituição viram uma linha.
+    `pct` é a parte da meta (ou do total, se a reserva passar dela), para o anel mostrar também o que falta."""
+    grupos = {}
+    for p in rv + rf:
+        if p["classe"] != RESERVA:
+            continue
+        nome = p.get("ticker")
+        if not nome:
+            emissor = re.split(r"\s+(?:S\.?\s?/?A\b|-)", p["emissor"].strip(), maxsplit=1)[0].title().replace("Itau", "Itaú")
+            nome = f"{p['tipo']} {emissor}" if emissor else re.sub(r"\s*\(.*\)$", "", p["nome"])
+        g = grupos.setdefault((nome, p["instituicao"]), {"nome": nome, "instituicao": p["instituicao"], "valor": 0.0, "papeis": 0})
+        g["valor"] += p.get("valor", p.get("saldo")) or 0
+        g["papeis"] += 1
+    linhas = sorted((g for g in grupos.values() if g["valor"] > 0), key=lambda g: -g["valor"])
+    base = max(meta, sum(g["valor"] for g in linhas)) or 1
+    return [dict(g, pct=g["valor"] / base) for g in linhas]
+
+
 def montar(raw, cfg, hoje=None, cotacoes=None, precos=None):
     """cotacoes: {ticker: {preco, anterior, hora}} substitui o preço de fechamento da Pluggy.
     precos: {ticker: preço médio} do livro automático (custos.py), no lugar de carteira.json."""
@@ -550,7 +570,8 @@ def montar(raw, cfg, hoje=None, cotacoes=None, precos=None):
         "patrimonio": diagrama + reserva + saldo_contas,
         "saldo_contas": saldo_contas,
         "reserva": {"valor": reserva, "meta": meta_reserva, "pct": reserva / meta_reserva if meta_reserva else 0,
-                    "falta": max(meta_reserva - reserva, 0), "regras": cfg["reserva"]["regras"]},
+                    "falta": max(meta_reserva - reserva, 0), "regras": cfg["reserva"]["regras"],
+                    "onde": onde_reserva(rv, rf, meta_reserva)},
         "classes": classes,
         "indexadores": metas(por_indexador, cfg["rf_indexadores"], sum(por_indexador.values())),
         "composicao": composicao,
