@@ -9,7 +9,7 @@ import gzip
 import json
 import os
 from collections import defaultdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -218,6 +218,67 @@ def precos_medios(cfg):
     return {(p["ticker"].upper(), p.get("instituicao") or ""): float(p["preco"]) for p in cfg["precos_medios"]}
 
 
+def negociacoes(inv):
+    """Compras e vendas da Pluggy, em ordem de data. Rendimentos, que ela marca como venda sem preço, ficam fora."""
+    saida = []
+    for n in inv.get("negociacoes") or []:
+        qtd, preco, quando = num(n.get("quantidade")), num(n.get("preco")), dia(n.get("data"))
+        if n.get("tipo") in ("BUY", "SELL") and quando and (qtd or 0) > 0 and (preco or 0) > 0:
+            saida.append({"id": n.get("id"), "tipo": n["tipo"], "data": quando, "quantidade": qtd, "preco": preco,
+                          "valor": num(n.get("valor"))})
+    return sorted(saida, key=lambda n: n["data"])
+
+
+def com_sinal(n):
+    return n["quantidade"] if n["tipo"] == "BUY" else -n["quantidade"]
+
+
+def refletida_ate(inv, antes):
+    """Data do último pregão que a quantidade da Pluggy já inclui.
+
+    A data da posição não basta: a corretora pode levar dias para refletir uma negociação. Enquanto a
+    quantidade não muda, vale a data anterior; quando muda, procura quais negociações explicam a mudança.
+    """
+    posicao = (inv.get("date") or "")[:10]
+    base = antes.get("_refletida") or (antes.get("date") or "")[:10]
+    if not base or not posicao:
+        return posicao
+    delta = (num(inv.get("quantity")) or 0) - (num(antes.get("quantity")) or 0)
+    if abs(delta) < 1e-9:
+        return base
+    soma, achada, novas = 0.0, None, [n for n in negociacoes(inv) if n["data"].isoformat() > base]
+    for k, n in enumerate(novas):
+        soma += com_sinal(n)
+        ultima_do_dia = k + 1 == len(novas) or novas[k + 1]["data"] != n["data"]
+        if ultima_do_dia and abs(soma - delta) < 1e-9:
+            achada = n["data"].isoformat()
+    return achada or posicao
+
+
+def aplicar_negociacoes(raw):
+    """Soma à posição as negociações que a Pluggy já lista, mas ainda não refletiu na quantidade."""
+    for item in raw["items"]:
+        for inv in item["investments"]:
+            if inv.get("type") not in ("EQUITY", "ETF") or not ativo(inv):
+                continue
+            posicao = dia(inv.get("date"))
+            refletida = dia(inv.get("_refletida")) or posicao
+            if not posicao:
+                continue
+            # Dez dias depois do pregão, a posição da corretora já é a verdade
+            novas = [n for n in negociacoes(inv) if n["data"] > refletida and n["data"] > posicao - timedelta(days=10)]
+            delta = sum(com_sinal(n) for n in novas)
+            if abs(delta) < 1e-9:
+                continue
+            atual = num(inv.get("quantity")) or 0
+            unitario = num(inv.get("value")) or ((num(inv.get("balance")) or 0) / atual if atual else novas[-1]["preco"])
+            resta = max(atual + delta, 0)
+            inv["quantity"], inv["balance"] = resta, round(resta * unitario, 2)
+            inv["_obs"] = f"{delta:+g} pela negociação de {novas[-1]['data']:%d/%m}"
+            if resta < 1e-9:
+                inv["status"] = "SOLD"
+
+
 def aplicar_pendentes(raw, cfg, pm, avisos):
     """Aplica compras (e vendas, com quantidade negativa) até a Pluggy mostrar a quantidade nova."""
     for compra in cfg.get("compras_pendentes", []):
@@ -341,6 +402,7 @@ def montar(raw, cfg, hoje=None, cotacoes=None, precos=None):
     for tk, medio in (precos or {}).items():
         for chave in [k for k in pm if k[0] == tk] + [(tk, "")]:
             pm[chave] = medio
+    aplicar_negociacoes(raw)
     aplicar_pendentes(raw, cfg, pm, avisos)
     aplicar_manuais(raw, cfg)
     aplicar_teto_reserva(raw, cfg)

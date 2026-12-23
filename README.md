@@ -54,6 +54,10 @@ A carteira-alvo de ações: a lista do bloco `acoes` do JSON. O peso de cada aç
 
 **Pluggy.** O servidor busca contas, investimentos e lançamentos **uma vez por dia, às 8h de Brasília**. Se estava parado nesse horário, busca ao iniciar. Se a busca falhar, tenta de novo a cada 30 minutos, até seis vezes no dia, e o painel continua mostrando os últimos dados válidos com um aviso. Cada atualização bem-sucedida grava um ponto em `historico.json`, usado no gráfico de evolução.
 
+**Negociações.** A posição de uma corretora pode chegar com dias de atraso. O servidor lê também as compras e vendas de cada investimento e soma à posição as que ela ainda não reflete, com o preço e a data do pregão. Quando a quantidade da Pluggy muda, o ajuste sai sozinho. O que ela não lista entra por `compras_pendentes`, com `data` (AAAA-MM-DD) opcional.
+
+**Últimos aportes.** A aba Movimento lista as compras e aplicações dos últimos 12 meses. Um débito de aplicação na conta sem compra correspondente aparece como "Ativo não identificado".
+
 **Cotações.** Ações, FIIs e ETFs usam a cotação do Yahoo Finance (endpoint público, não oficial, com alguns minutos de atraso): a cada 5 minutos durante o pregão e a cada hora fora dele. Valor das posições, resultado e alocação são recalculados com esse preço, e a página recarrega sozinha a cada 5 minutos enquanto o pregão está aberto. Se a cotação de um ticker falhar, vale o preço de fechamento da Pluggy. Ações da carteira-alvo que você ainda não tem também são cotadas, para o cálculo das compras.
 
 **Pasta de estado.** Tudo o que o servidor grava fica em `OPENCHRIS_STATE` (`/var/lib/openchris` no contêiner, `instance/` localmente): a última resposta da Pluggy, cotações, histórico, livro de preço médio, vendas registradas e o histórico do comparativo.

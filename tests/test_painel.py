@@ -658,3 +658,120 @@ def test_carteira_salva_no_servidor_sem_deploy(tmp_path, monkeypatch):
     c.post("/acoes/carteira/desfazer", data={"csrf_token": csrf})
     assert carteira.carregar_config()["notas_auvp"]["SAPR4"] == 5 and not carteira.versoes_config()
     assert c.post("/acoes/carteira", data={"alvo": "ITUB4"}).status_code == 403  # sem CSRF
+
+
+# --- Negociações da Pluggy e últimos aportes --------------------------------------------------------
+def neg(ident, tipo, quando, qtd, preco):
+    return {"id": ident, "tipo": tipo, "data": quando, "quantidade": qtd, "preco": preco, "valor": qtd * preco, "descricao": None}
+
+
+def raw_negociado(*negociacoes, **campos):
+    """GPOS11 com 100 cotas, em posição de 04/12."""
+    dados = raw()
+    dados["fetchedAt"] = "2026-12-20T08:00:00"
+    dados["items"][1]["investments"][1].update(
+        {"id": "g", "date": "2026-12-04T03:00:00Z", "negociacoes": list(negociacoes), **campos})
+    return dados
+
+
+SEM_PENDENTE = {**CFG, "compras_pendentes": []}
+
+
+def cotas(dados, tk="GPOS11"):
+    p = carteira.montar(dados, SEM_PENDENTE, date(2026, 12, 20))
+    return sum(a["quantidade"] for a in p["rv"] if a["ticker"] == tk), p
+
+
+def test_negociacao_posterior_corrige_a_posicao_atrasada():
+    compra = neg("c", "BUY", "2026-12-17", 50, 27)
+    qtd, p = cotas(raw_negociado(neg("a", "BUY", "2026-12-02", 100, 25), compra, neg("r", "SELL", "2026-12-18", 100, 0)))
+    assert qtd == 150 and p["reserva"]["valor"] == 6000 + 150 * 26  # rendimento sem preço não é venda
+    # A Pluggy alcançou o pregão: não conta em dobro
+    assert cotas(raw_negociado(compra, quantity=150, date="2026-12-18T03:00:00Z"))[0] == 150
+    # Venda de tudo: a posição some
+    assert cotas(raw_negociado(neg("v", "SELL", "2026-12-07", 100, 26)))[0] == 0
+
+
+def test_posicao_com_data_nova_e_quantidade_antiga():
+    antes = {"quantity": 100, "date": "2026-12-04T03:00:00Z"}
+    a, b = neg("a", "BUY", "2026-12-17", 50, 27), neg("b", "BUY", "2026-12-18", 30, 27)
+    inv = {"quantity": 100, "date": "2026-12-18T03:00:00Z", "negociacoes": [a, b]}
+    assert carteira.refletida_ate(inv, antes) == "2026-12-04"  # quantidade parada: nada foi refletido
+    assert carteira.refletida_ate({**inv, "quantity": 150}, antes) == "2026-12-17"  # só a primeira
+    assert carteira.refletida_ate({**inv, "quantity": 180}, antes) == "2026-12-18"
+    assert carteira.refletida_ate({**inv, "quantity": 170}, antes) == "2026-12-18"  # sem explicação: vale a posição
+    assert carteira.refletida_ate(inv, {}) == "2026-12-18"
+    for qtd, ate in ((100, "2026-12-04"), (150, "2026-12-17"), (180, "2026-12-18")):
+        assert cotas(raw_negociado(a, b, quantity=qtd, date="2026-12-18T03:00:00Z", _refletida=ate))[0] == 180
+    velha = raw_negociado(a, quantity=100, date="2026-12-29T03:00:00Z", _refletida="2026-12-04")
+    assert cotas(velha)[0] == 100  # dias demais: a posição da corretora manda
+
+
+def test_livro_usa_preco_e_data_da_negociacao(tmp_path, monkeypatch):
+    from openchris import custos, imposto
+    monkeypatch.setenv("OPENCHRIS_STATE", str(tmp_path))
+    custos.reconciliar(raw_negociado(), SEM_PENDENTE, date(2026, 12, 5))
+    compra = neg("c", "BUY", "2026-12-17", 100, 27)
+    dados = raw_negociado(compra)
+    op, = custos.reconciliar(dados, SEM_PENDENTE, date(2026, 12, 20))
+    assert (op["preco"], op["data"], op["origem"], op["negociacoes"]) == (27, "2026-12-17", "pluggy", ["c"])
+    assert custos.precos(custos.carregar())["GPOS11"] == 26 and not custos.avisos(custos.carregar())
+    assert dados == raw_negociado(compra)  # o arquivo bruto não muda
+    assert custos.reconciliar(dados, SEM_PENDENTE, date(2026, 12, 21)) == []
+    chegou = raw_negociado(compra, quantity=200, date="2026-12-19T03:00:00Z")
+    assert custos.reconciliar(chegou, SEM_PENDENTE, date(2026, 12, 22)) == []
+    # Venda já lançada pela nota não duplica; a seguinte entra com o preço real, sem estimativa
+    nota = {"id": "n1", "data": "2026-12-21", "ticker": "GPOS11", "instituicao": "Itaú", "quantidade": 50, "preco": 28, "preco_medio": 26, "custos": 0}
+    pluggy.gravar(imposto.arquivo(), [nota])
+    v1, v2 = neg("v1", "SELL", "2026-12-21", 50, 28), neg("v2", "SELL", "2026-12-28", 30, 29)
+    base = dict(quantity=200, date="2026-12-19T03:00:00Z")
+    assert custos.reconciliar(raw_negociado(compra, v1, **base), SEM_PENDENTE, date(2027, 1, 4))[0]["id"] == "n1"
+    assert len(imposto.carregar()) == 1
+    custos.reconciliar(raw_negociado(compra, v1, v2, **base), SEM_PENDENTE, date(2027, 1, 5))
+    nova = imposto.carregar()[-1]
+    assert (nova["quantidade"], nova["preco"], nova["data"], nova["estimado"]) == (30, 29, "2026-12-28", False)
+
+
+def test_ultimos_aportes():
+    from openchris import aportes
+    dados = raw_negociado(neg("a", "BUY", "2026-12-15", 100, 25), neg("b", "BUY", "2026-12-15", 100, 26),
+                          neg("velha", "BUY", "2025-01-10", 10, 20))
+    dados["items"][0]["investments"][2]["purchaseDate"] = "2026-06-01T00:00:00Z"
+    debito = lambda quando, valor, texto: {"date": f"{quando}T03:00:00Z", "amount": valor, "category": "Investments", "description": texto}  # noqa: E731
+    dados["items"][1]["accounts"] = [{"name": "Conta", "type": "BANK", "balance": 0, "transactions": [
+        debito("2026-12-17", -5101.6, "OPERACOES B3"), debito("2026-12-18", -700, "OPERACOES B3"),
+        debito("2026-12-18", -900, "CONTA REMUNERADA - APLICAÇÃO AUTOMÁTICA"), debito("2026-12-18", -800, "Pagamento de boleto BANCO X"), debito("2026-12-18", 300, "Resgate")]}]
+    dados["items"][0]["accounts"] = []
+    livro = {"operacoes": [{"id": "x", "tipo": "compra", "ticker": "ITUB4", "instituicao": "Nubank", "qtd": 10, "preco": 40, "data": "2026-12-09"}]}
+    lista = aportes.listar(dados, SEM_PENDENTE, livro, date(2026, 12, 20))
+    assert [(a["data"].isoformat(), a["ativo"], a["valor"], a["origem"]) for a in lista] == [
+        ("2026-12-18", None, 700, "conta"), ("2026-12-15", "GPOS11", 2600, "pluggy"), ("2026-12-15", "GPOS11", 2500, "pluggy"),
+        ("2026-12-09", "ITUB4", 400, "livro"), ("2026-06-01", "CDB - NU FINANCEIRA", 5000, "posicao")]
+    assert lista[1]["classe"] == carteira.RESERVA
+    # Compra pendente com data identifica o débito
+    cfg = {**CFG, "compras_pendentes": [{"ticker": "WEGE3", "instituicao": "Itaú", "quantidade": 14, "preco": 50, "qtd_antes": 0, "data": "2026-12-16"}]}
+    lista = aportes.listar(dados, cfg, livro, date(2026, 12, 20))
+    assert all(a["ativo"] for a in lista) and lista[0]["ativo"] == "WEGE3"
+    # Duas compras no mesmo pregão, debitadas em separado
+    dados["items"][1]["accounts"][0]["transactions"][0:1] = [debito("2026-12-17", -2501, "OPERACOES B3"), debito("2026-12-18", -2601, "OPERACOES B3")]
+    assert all(a["ativo"] for a in aportes.listar(dados, cfg, livro, date(2026, 12, 20)))
+
+
+def test_falha_nas_negociacoes_mantem_as_anteriores(monkeypatch):
+    def paginas(chave, caminho, **_):
+        if "/ruim/" in caminho:
+            raise RuntimeError("HTTP 500")
+        return [{"id": "t", "type": "BUY", "tradeDate": "2026-12-17T00:00:00.000Z", "quantity": 5, "value": 10, "amount": 50}]
+    monkeypatch.setattr(pluggy, "paginas", paginas)
+    invs = [{"id": i, "status": "ACTIVE", "quantity": 1, "date": "2026-12-04T03:00:00Z"} for i in ("bom", "ruim")]
+    invs.append({"id": "antigo", "status": "TOTAL_WITHDRAWAL", "date": "2024-01-01T00:00:00Z"})
+    pluggy.buscar_negociacoes("k", invs, {"ruim": {"negociacoes": ["guardada"], "quantity": 1, "date": "2026-12-01"}}, "2025-12-20")
+    assert invs[0]["negociacoes"][0]["data"] == "2026-12-17" and invs[1]["negociacoes"] == ["guardada"]
+    assert invs[2]["negociacoes"] == []
+
+
+def test_aportes_no_site_e_no_app(client, tmp_path):
+    pluggy.gravar(tmp_path / "pluggy_raw.json", raw_negociado(neg("a", "BUY", date.today().isoformat(), 10, 25)))
+    entrar(client)
+    pagina = client.get("/movimento").get_data(as_text=True)
+    assert "Últimos aportes" in pagina and '<b><span class="din">R$ 250,00</span></b>' in pagina

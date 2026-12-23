@@ -2,18 +2,19 @@
 
 A partir da base (quantidades da Pluggy e preços médios de carteira.json no dia em que o livro foi
 criado), cada atualização da Pluggy é comparada com a anterior: quantidade maior vira compra,
-quantidade menor vira venda. O preço vem da compra pendente de carteira.json quando houver; senão,
-do fechamento informado pela Pluggy, marcado como estimado para ser corrigido pela nota.
+quantidade menor vira venda. O preço e a data vêm das negociações da Pluggy; sem elas, da compra pendente
+de carteira.json; senão, do fechamento informado pela Pluggy, marcado como estimado para ser corrigido pela nota.
 
 O preço médio é por ticker, somando todas as instituições, como a Receita pede. Vendas não mudam
 o preço médio; elas vão para o contador de prejuízo (imposto.py) com o preço médio do momento.
 """
+import copy
 import json
 import secrets
-from datetime import date
+from datetime import date, timedelta
 
 from . import imposto, pluggy
-from .carteira import ativo, num, precos_medios, ticker
+from .carteira import aplicar_negociacoes, ativo, negociacoes, num, precos_medios, ticker
 
 BOLSA = ("EQUITY", "ETF")
 
@@ -98,9 +99,31 @@ def precos(livro):
     return {tk: p["pm"] for tk, p in posicoes(livro).items() if p["pm"]} if livro else {}
 
 
+def negociacao_da_mudanca(raw, livro, tk, inst, delta, hoje):
+    """As negociações da Pluggy que explicam a mudança de quantidade: {preco, data, ids}, ou None."""
+    tipo, nome = ("BUY", "compra") if delta > 0 else ("SELL", "venda")
+    ops = [o for o in livro["operacoes"] if (o["ticker"], o["instituicao"], o["tipo"]) == (tk, inst, nome)]
+    usadas = {i for o in ops for i in o.get("negociacoes", [])}
+    limite = max([o["data"] for o in ops if not o.get("negociacoes")] + [(hoje - timedelta(days=45)).isoformat()])
+    livres = [n for item in raw["items"] if item["institution"] == inst for inv in item["investments"]
+              if inv.get("type") in BOLSA and ticker(inv) == tk for n in negociacoes(inv)
+              if n["tipo"] == tipo and n["id"] not in usadas and n["data"].isoformat() > limite]
+    soma, partes = 0.0, []
+    for n in sorted(livres, key=lambda n: n["data"], reverse=True):  # as mais novas explicam a mudança
+        soma, partes = soma + n["quantidade"], partes + [n]
+        if abs(soma - abs(delta)) < 1e-6:
+            return {"preco": round(sum(p["quantidade"] * p["preco"] for p in partes) / soma, 6),
+                    "data": partes[0]["data"], "ids": [p["id"] for p in partes]}
+        if soma > abs(delta):
+            break
+    return None
+
+
 def reconciliar(raw, cfg, hoje=None):
     """Compara a Pluggy com a última leitura e registra compras e vendas. Devolve as operações novas."""
     hoje = hoje or date.today()
+    raw = copy.deepcopy(raw)
+    aplicar_negociacoes(raw)
     livro = carregar()
     if livro is None:
         pluggy.gravar(arquivo(), criar_base(raw, cfg, hoje))
@@ -114,28 +137,35 @@ def reconciliar(raw, cfg, hoje=None):
         delta = round(agora - antes, 6)
         if abs(delta) < 1e-9:
             continue
-        pendente = pendentes.get((tk, inst))
-        if delta > 0:
+        pendente, quando = pendentes.get((tk, inst)), hoje
+        negociada = negociacao_da_mudanca(raw, livro, tk, inst, delta, hoje)
+        if negociada:
+            preco, quando, origem = negociada["preco"], negociada["data"], "pluggy"
+        elif delta > 0:
             casa = pendente and abs(float(pendente["quantidade"]) - delta) < 1e-9 and float(pendente.get("preco") or 0) > 0
             preco = float(pendente["preco"]) if casa else fechamento
             origem = "compra pendente" if casa else "estimado"
+            if casa and pendente.get("data"):
+                quando = date.fromisoformat(pendente["data"])
         else:
             preco = fechamento or ultimos.get(chave) or ultimo_preco(livro, tk)
             origem = "estimado"
-        op = {"id": secrets.token_hex(4), "data": hoje.isoformat(), "ticker": tk, "instituicao": inst,
+        op = {"id": secrets.token_hex(4), "data": quando.isoformat(), "ticker": tk, "instituicao": inst,
               "tipo": "compra" if delta > 0 else "venda", "qtd": abs(delta), "preco": preco, "origem": origem}
+        if negociada:
+            op["negociacoes"] = negociada["ids"]
         nota = None
         if op["tipo"] == "venda":
             op["preco_medio"] = posicoes(livro).get(tk, {}).get("pm")
-            nota = imposto.registrada(tk, inst, op["qtd"], hoje, {o["id"] for o in livro["operacoes"]})
+            nota = imposto.registrada(tk, inst, op["qtd"], quando, {o["id"] for o in livro["operacoes"]})
         if nota:  # já lançada pela nota: a Pluggy confirma a venda em vez de criar outra
             op.update(id=nota["id"], data=nota["data"], preco=float(nota["preco"]), origem="nota")
             imposto.atualizar(nota["id"], obs=f"lançada pela nota e confirmada pela Pluggy em {hoje:%d/%m/%Y}")
         elif op["tipo"] == "venda":
             imposto.registrar_com_id(op["id"], {
                 "data": op["data"], "ticker": tk, "instituicao": inst, "quantidade": op["qtd"], "preco": preco,
-                "preco_medio": op["preco_medio"], "custos": 0, "estimado": True,
-                "obs": f"detectada na Pluggy em {hoje:%d/%m/%Y}; preço estimado pelo fechamento, confirme pela nota"})
+                "preco_medio": op["preco_medio"], "custos": 0, "estimado": not negociada,
+                "obs": f"detectada na Pluggy em {hoje:%d/%m/%Y}; " + ("preço da negociação" if negociada else "preço estimado pelo fechamento, confirme pela nota")})
         livro["operacoes"].append(op)
         novas.append(op)
     livro["vista"] = {k: v[0] for k, v in atuais.items()}

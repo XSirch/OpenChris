@@ -6,6 +6,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -107,6 +108,41 @@ def instituicao(item, contas):
     return (item.get("connector") or {}).get("name") or item.get("id")
 
 
+def resumir_negociacao(t):
+    return {"id": t.get("id"), "tipo": t.get("type"), "data": (t.get("tradeDate") or t.get("date") or "")[:10],
+            "quantidade": t.get("quantity"), "preco": t.get("value"), "valor": t.get("amount"),
+            "descricao": t.get("description")}
+
+
+def investimentos_anteriores():
+    """{id: investimento} da última leitura gravada."""
+    try:
+        raw = json.loads(arquivo_dados().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {inv["id"]: inv for item in raw.get("items", []) for inv in item.get("investments", []) if inv.get("id")}
+
+
+def buscar_negociacoes(chave, investimentos, anteriores, desde):
+    """Preenche inv["negociacoes"] e inv["_refletida"]. Falha em um investimento mantém o que já se sabia dele."""
+    from . import carteira
+
+    def uma(inv):
+        antes = anteriores.get(inv.get("id")) or {}
+        if inv.get("status") not in (None, "ACTIVE") and (inv.get("date") or "9999")[:10] < desde:
+            inv["negociacoes"] = []
+            return
+        try:
+            inv["negociacoes"] = [resumir_negociacao(t) for t in paginas(chave, f"/investments/{inv['id']}/transactions")]
+        except Exception as falha:
+            log.warning("negociacoes_falharam motivo=%s", type(falha).__name__)
+            inv["negociacoes"] = antes.get("negociacoes", [])
+        inv["_refletida"] = carteira.refletida_ate(inv, antes)
+
+    with ThreadPoolExecutor(max_workers=6) as grupo:
+        list(grupo.map(uma, investimentos))
+
+
 def buscar(agora=None):
     agora = agora or datetime.now(FUSO)
     chave = chamar("POST", "/auth", corpo={"clientId": os.environ["PLUGGY_CLIENT_ID"],
@@ -118,6 +154,7 @@ def buscar(agora=None):
     if not ids:
         raise RuntimeError("Nenhuma conexão da Pluggy encontrada. Defina PLUGGY_ITEM_IDS.")
     desde = (agora.date() - timedelta(days=DIAS)).isoformat()
+    anteriores = investimentos_anteriores()
     raw = {"fetchedAt": agora.replace(tzinfo=None).isoformat(timespec="seconds"), "items": []}
     for item_id in ids:
         item = chamar("GET", f"/items/{item_id}", chave)
@@ -128,6 +165,7 @@ def buscar(agora=None):
         raw["items"].append({"item": {"id": item.get("id"), "status": item.get("status")},
                              "institution": instituicao(item, contas), "accounts": contas,
                              "investments": paginas(chave, "/investments", itemId=item_id)})
+    buscar_negociacoes(chave, [inv for item in raw["items"] for inv in item["investments"]], anteriores, desde)
     return raw
 
 

@@ -17,10 +17,10 @@ from markupsafe import Markup
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import acoes, carteira, comparativo, cotacoes, custos, imposto, pluggy
+from . import acoes, aportes, carteira, comparativo, cotacoes, custos, imposto, pluggy
 from .aporte import calcular as calcular_aporte
 
-VERSAO = "painel-18"
+VERSAO = "painel-19"
 TICKER = re.compile(r"[A-Z]{4}\d{1,2}")
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 ABAS = {"visao": ("/", "Visão geral"), "posicoes": ("/posicoes", "Posições"), "movimento": ("/movimento", "Movimento"),
@@ -298,6 +298,7 @@ def create_app(config=None):
             cfg = custos.sem_pendentes_liquidadas(cfg, livro)
             p = carteira.montar(raw, cfg, marca[-1], cotacoes.carregar(), custos.precos(livro))
             p["custos"] = custos.resumo(livro)
+            p["aportes"] = aportes.listar(raw, cfg, livro, marca[-1])
             p["avisos"] = p["avisos"] + custos.avisos(livro)
             p["imposto"] = imposto.calcular(imposto.carregar(), cfg, raw, marca[-1])
             p["acoes"] = plano_acoes(p, cfg, marca[-1])

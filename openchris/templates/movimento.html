@@ -49,6 +49,23 @@
   </section>
 </div>
 
+<section class="painel" aria-labelledby="t-aportes" id="aportes">
+  <h2 id="t-aportes">Últimos aportes</h2>
+  {% set chave = p.atualizado_em.strftime('%Y-%m') %}
+  {% set ns = namespace(mes=0) %}{% for a in p.aportes if a.data.strftime('%Y-%m') == chave %}{% set ns.mes = ns.mes + a.valor %}{% endfor %}
+  <p class="nota">Compras e aplicações registradas na Pluggy nos últimos 12 meses. Em {{ chave|mes }}: <b>{{ ns.mes|din }}</b>.</p>
+  {% if p.aportes %}
+  <div class="rolagem alta" tabindex="0" aria-label="Aportes, role para ver mais"><table class="longo aportes">
+    <thead><tr><th scope="col">Data</th><th scope="col">Ativo</th><th scope="col" class="n">Valor</th><th scope="col" class="n">Quantidade</th><th scope="col" class="n">Preço</th></tr></thead>
+    <tbody>
+    {% for a in p.aportes %}
+    <tr><td>{{ a.data|data('%d/%m') }}</td><th scope="row">{{ a.ativo or 'Ativo não identificado' }}<small>{{ a.instituicao }}, {{ a.classe or a.descricao }}</small></th><td class="n"><b>{{ a.valor|din }}</b></td><td class="n">{{ a.quantidade|numero(0) }}</td><td class="n">{{ a.preco|brl }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="nota">Nenhum aporte nos últimos 12 meses.</p>{% endif %}
+</section>
+
 <section class="painel" aria-labelledby="t-contas" id="contas">
   <h2 id="t-contas">Contas e cartões</h2>
   <div class="contas">
