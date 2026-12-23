@@ -798,3 +798,20 @@ def test_leitura_marca_quantidade_que_mudou(monkeypatch):
         return inv["_mudou"]
     antes = {"quantity": 16, "date": "2026-12-04"}
     assert (marca(16, antes), marca(8, antes), marca(16, None), marca(16, {**antes, "_mudou": True})) == (False, True, True, True)
+
+
+def test_conexao_refeita_reconhece_a_mesma_posicao(tmp_path, monkeypatch):
+    monkeypatch.setenv("OPENCHRIS_STATE", str(tmp_path))
+    monkeypatch.setattr(pluggy, "paginas", lambda *a, **k: [])
+    pluggy.gravar(pluggy.arquivo_dados(), raw_negociado(_mudou=False, _refletida="2026-12-04"))
+    def le(banco, qtd=100):
+        inv = {"id": "novo", "type": "EQUITY", "code": "GPOS11", "quantity": qtd, "date": "2026-12-20"}
+        pluggy.buscar_negociacoes("k", [inv], pluggy.investimentos_anteriores(), "2026-01-01", {"novo": banco})
+        return inv["_mudou"], inv["_refletida"]
+    assert le("Itaú") == (False, "2026-12-04")
+    assert le("Itaú", 150)[0] and le("Nubank")[0]  # quantidade nova ou outro banco: é outra posição
+
+
+def test_banco_pelo_conector_direto():
+    assert pluggy.instituicao({"connector": {"name": "Itaú"}}, [{"name": "Conta Corrente"}]) == "Itaú"
+    assert pluggy.instituicao({"connector": {"name": "MeuPluggy"}}, [{"name": "itau"}]) == "Itaú"

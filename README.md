@@ -105,8 +105,8 @@ python -c "import base64,gzip,json;print(base64.b64encode(gzip.compress(json.dum
 | Variável | Obrigatória | Para que serve |
 |---|---|---|
 | `OPENCHRIS_PASSWORD` | sim | Senha do site, com 12 caracteres ou mais. |
-| `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` | para buscar dados | Credenciais da API da Pluggy. |
-| `PLUGGY_ITEM_IDS` | para buscar dados | IDs das conexões da Pluggy, separados por vírgula. |
+| `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` | para buscar dados | Credenciais da API da Pluggy: as de **Acesso à API** no [Pluggy Passport](https://passport.pluggy.ai/acesso-api), para uso pessoal, ou as de uma aplicação do Dashboard. |
+| `PLUGGY_ITEM_IDS` | para buscar dados | IDs das conexões da Pluggy, separados por vírgula: o `itemId` de cada banco nessa mesma tela. Para trocar de acesso, rode antes `python tools/comparar_acesso.py ATUAL.env NOVO.env`, que compara os dois sem alterar nada. |
 | `OPENCHRIS_CARTEIRA` | em produção | Os dados mantidos à mão (veja acima). |
 | `OPENCHRIS_APP_TOKEN` | para a API | Token da API usada pelo app Android pessoal, com 32 caracteres ou mais. Vazio desliga a API. |
 | `COOKIE_SECURE` | não | `1` (padrão) exige HTTPS no cookie de sessão; use `0` localmente. |

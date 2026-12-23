@@ -99,9 +99,10 @@ def cursor(chave, caminho, **params):
 
 
 def instituicao(item, contas):
-    """O MeuPluggy agrega vários bancos no mesmo conector; o nome da conta revela o banco."""
-    for conta in contas:
-        texto = " ".join(str(conta.get(k) or "") for k in ("name", "marketingName")).lower()
+    """O nome do conector diz o banco no acesso direto do Passport; no conector MeuPluggy, é o nome da conta."""
+    textos = [(item.get("connector") or {}).get("name") or ""]
+    textos += [" ".join(str(conta.get(k) or "") for k in ("name", "marketingName")) for conta in contas]
+    for texto in map(str.lower, textos):
         for trecho, nome in BANCOS:
             if trecho in texto:
                 return nome
@@ -114,21 +115,30 @@ def resumir_negociacao(t):
             "descricao": t.get("description")}
 
 
+def chave_posicao(instituicao, inv):
+    """Identifica a posição de bolsa sem o id da Pluggy, que muda quando a conexão é refeita."""
+    from . import carteira
+    codigo = carteira.ticker(inv)
+    return f"{instituicao}|{codigo}" if codigo and inv.get("type") in ("EQUITY", "ETF") and carteira.ativo(inv) else None
+
+
 def investimentos_anteriores():
-    """{id: investimento} da última leitura gravada."""
+    """{id ou "banco|ticker": investimento} da última leitura gravada."""
     try:
         raw = json.loads(arquivo_dados().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {inv["id"]: inv for item in raw.get("items", []) for inv in item.get("investments", []) if inv.get("id")}
+    pares = [(item.get("institution"), inv) for item in raw.get("items", []) for inv in item.get("investments", [])]
+    return {**{chave_posicao(inst, inv): inv for inst, inv in pares if chave_posicao(inst, inv)},
+            **{inv["id"]: inv for _, inv in pares if inv.get("id")}}
 
 
-def buscar_negociacoes(chave, investimentos, anteriores, desde):
+def buscar_negociacoes(chave, investimentos, anteriores, desde, bancos=None):
     """Preenche inv["negociacoes"] e inv["_refletida"]. Falha em um investimento mantém o que já se sabia dele."""
     from . import carteira
 
     def uma(inv):
-        antes = anteriores.get(inv.get("id")) or {}
+        antes = anteriores.get(inv.get("id")) or anteriores.get(chave_posicao((bancos or {}).get(inv.get("id")), inv)) or {}
         if inv.get("status") not in (None, "ACTIVE") and (inv.get("date") or "9999")[:10] < desde:
             inv["negociacoes"] = []
             return
@@ -166,7 +176,8 @@ def buscar(agora=None):
         raw["items"].append({"item": {"id": item.get("id"), "status": item.get("status")},
                              "institution": instituicao(item, contas), "accounts": contas,
                              "investments": paginas(chave, "/investments", itemId=item_id)})
-    buscar_negociacoes(chave, [inv for item in raw["items"] for inv in item["investments"]], anteriores, desde)
+    buscar_negociacoes(chave, [inv for item in raw["items"] for inv in item["investments"]], anteriores, desde,
+                       {inv.get("id"): item["institution"] for item in raw["items"] for inv in item["investments"]})
     return raw
 
 
