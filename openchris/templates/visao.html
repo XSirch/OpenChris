@@ -103,6 +103,28 @@
   </dl>
 </section>
 
+{% if p.marcacao and p.marcacao['itens'] %}{% set m = p.marcacao %}{% set limite = m.regra.limite|pct(0) %}
+{% set situacoes = {'oportunidade': 'passou de ' ~ limite, 'pequeno': 'ganho extra pequeno', 'cedo': 'cedo para avaliar', 'acima': 'acima do esperado', 'abaixo': 'abaixo do esperado', 'antigo': 'dado antigo', 'sem_calculo': 'sem cálculo'} %}
+<section class="painel" aria-labelledby="t-marcacao" id="marcacao">
+  <h2 id="t-marcacao">Marcação a mercado</h2>
+  <p class="nota">Valor de hoje contra o que a taxa deveria ter rendido desde o aporte, antes do imposto. O aviso sai quando o rendimento passa {{ limite }} do esperado, com pelo menos {{ m.regra.dias_minimos }} dias e ganho extra de {{ m.regra.ganho_minimo|pct(1)|replace(',0%', '%') }} do aplicado.</p>
+  <ul class="marcacao">
+    {% for x in m['itens'] %}
+    <li class="{{ x.situacao }}">
+      <div class="mm-nome"><b>{{ x.nome }}</b><small>{{ x.instituicao }}{% if x.referencia %}, contra {{ x.referencia }}{% endif %}{% if x.reserva %} · reserva{% endif %}</small></div>
+      <span class="chip{% if x.situacao == 'oportunidade' %} ganho{% endif %}">{{ situacoes[x.situacao] }}</span>
+      <dl>
+        <div><dt>Valor atual</dt><dd>{{ x.valor|din }}</dd></div>
+        <div><dt>Esperado</dt><dd>{{ x.valor_esperado|din if x.valor_esperado is not none else '—' }}</dd></div>
+        <div><dt>Diferença</dt><dd class="{{ x.diferenca|tom if x.diferenca is not none else '' }}">{{ x.diferenca|din(true) if x.diferenca is not none else '—' }}</dd></div>
+      </dl>
+      <p>{% if x.rendimento is not none %}Rendeu {{ x.rendimento|din }}; esperado {{ x.esperado|din }}{% if x.pct is not none and x.rendimento > 0 %} (<b>{{ x.pct|pct(1, true) }}</b> no rendimento){% endif %}. {% endif %}{% if x.motivo %}{{ x.motivo }} {% endif %}{% if x.situacao == 'oportunidade' and x.liquido %}Líquido hoje: {{ x.liquido|din }}. {% endif %}{% if x.preco_em %}Preço de {{ x.preco_em|data('%d/%m') }}.{% endif %}</p>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
 <section class="painel" aria-labelledby="t-metas" id="metas">
   <div class="painel-topo">
     <div><h2 id="t-metas">Alocação e metas AUVP</h2><p class="nota">Sobre os {{ p.diagrama|din }} do diagrama, sem a reserva. O traço marca a meta.</p></div>

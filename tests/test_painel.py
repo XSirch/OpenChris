@@ -1,9 +1,9 @@
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import pytest
 
-from openchris import carteira, pluggy
+from openchris import carteira, marcacao, pluggy
 from openchris.web import create_app
 from tools.export_compose import OUTPUT, render
 
@@ -827,3 +827,137 @@ def test_onde_esta_a_reserva():
     assert [(o["nome"], o["valor"], o["papeis"], o["pct"]) for o in onde] == [
         ("CDB Nu Financeira", 400, 2, 0.4), ("GPOS11", 300, 1, 0.3), ("CDB Banco Exemplo", 60, 1, 0.06), ("Tesouro Selic 2031", 40, 1, 0.04)]
     assert sum(o["pct"] for o in carteira.onde_reserva(rv, rf, 400)) == pytest.approx(1)  # acima da meta, o anel fecha
+
+
+# ---- marcação a mercado ----
+
+@pytest.fixture(autouse=True)
+def sem_banco_central(monkeypatch):
+    """Nenhum teste consulta os índices na rede."""
+    def fora(url):
+        raise OSError("sem rede")
+    monkeypatch.setattr(marcacao.atualizar, "__defaults__", (fora,))
+
+
+def series_mm(inicio=date(2026, 1, 1), fim=date(2026, 12, 1), diaria=.0005):
+    dias = [inicio + timedelta(days=n) for n in range((fim - inicio).days + 1)]
+    uteis = {d.isoformat(): diaria for d in dias if d.weekday() < 5}
+    return {"CDI": uteis, "SELIC": dict(uteis), "IPCA": {f"2026-{m:02d}-01": .01 for m in range(1, 11)}}
+
+
+def titulo(bruto=11200, **campos):
+    return {"type": "FIXED_INCOME", "subtype": "TREASURY", "name": "Tesouro Prefixado 2032", "code": "BR1", "status": "ACTIVE",
+            "amount": bruto, "balance": bruto - 200, "amountWithdrawal": bruto - 200, "amountOriginal": 10000,
+            "purchaseDate": "2026-01-05T03:00:00Z", "date": "2026-12-01T03:00:00Z", "fixedAnnualRate": 11, **campos}
+
+
+def avaliar(inv, series=None, hoje=date(2026, 12, 2), cotacoes=None, contas=(), **cfg):
+    dados = {"items": [{"institution": "BTG", "accounts": list(contas), "investments": [inv]}]}
+    cfg = {**CFG, "compras_pendentes": [], **cfg}
+    return marcacao.calcular(marcacao.preparar(dados, cfg), cfg, None, cotacoes, series or series_mm(), hoje)
+
+
+def test_marcacao_rendimento_esperado_de_cada_indice():
+    s, de, ate = series_mm(), date(2026, 3, 2), date(2026, 3, 9)  # cinco dias úteis
+    assert marcacao.fator({"indice": "CDI", "pct": 110, "fixa": 0}, s, de, ate) == pytest.approx(1.00055 ** 5)
+    assert marcacao.fator({"indice": "SELIC", "pct": 100, "fixa": .07}, s, de, ate) == pytest.approx(1.0005 ** 5 * 1.0007 ** (5 / 252))
+    assert marcacao.fator({"indice": None, "pct": 0, "fixa": 14.7}, s, de, ate) == pytest.approx(1.147 ** (5 / 252))
+    ipca = {"indice": "IPCA", "pct": 100, "fixa": 0}
+    assert marcacao.fator(ipca, s, date(2026, 3, 15), date(2026, 6, 15)) == pytest.approx(1.01 ** 3)
+    assert marcacao.fator(ipca, s, date(2026, 10, 15), date(2026, 12, 15)) == pytest.approx(1.01 ** 2)  # mês sem IPCA repete o último
+    assert marcacao.fator(ipca, s, date(2026, 1, 5), date(2026, 1, 15)) > 1  # antes do dia 15 vale o mês anterior
+    # a série acabou em 01/12: os dias seguintes usam a última taxa
+    assert marcacao.fator({"indice": "CDI", "pct": 100, "fixa": 0}, s, date(2026, 12, 1), date(2026, 12, 4)) == pytest.approx(1.0005 ** 3)
+
+
+def test_marcacao_limite_e_pisos():
+    esperado = avaliar(titulo())[0]["esperado"]
+    justo, quase = (avaliar(titulo(10000 + esperado * k))[0] for k in (1.2001, 1.199))
+    assert (justo["situacao"], quase["situacao"]) == ("oportunidade", "acima")
+    assert justo["valor_esperado"] == pytest.approx(10000 + esperado) and justo["liquido"] == justo["valor"] - 200
+    assert avaliar(titulo(9000))[0]["situacao"] == "abaixo" and justo["referencia"] == "11% a.a."
+    novo = titulo(10200, purchaseDate="2026-11-16T03:00:00Z")
+    assert avaliar(novo)[0]["situacao"] == "cedo"
+    assert avaliar(novo, marcacao={"dias_minimos": 0})[0]["situacao"] == "oportunidade"
+    pouco = titulo(10110, purchaseDate="2026-10-27T03:00:00Z", fixedAnnualRate=.5)
+    assert avaliar(pouco)[0]["situacao"] == "oportunidade"
+    assert avaliar(pouco, marcacao={"ganho_minimo": .02})[0]["situacao"] == "pequeno"
+
+
+def test_marcacao_so_calcula_o_que_da_para_comparar():
+    assert avaliar(titulo(subtype="CDB")) == []  # saldo pela curva
+    for campos in ({"couponPayment": {"hasCoupon": True}}, {"purchaseDate": None}, {"fixedAnnualRate": None},
+                   {"rateType": "IGPM"}, {"name": "Tesouro IPCA+ com Juros Semestrais 2040"}):
+        x = avaliar(titulo(20000, **campos))[0]
+        assert (x["situacao"], x["valor_esperado"]) == ("sem_calculo", None) and x["motivo"]
+    assert avaliar(titulo(20000, date="2026-11-10T03:00:00Z"))[0]["situacao"] == "antigo"
+    assert avaliar(titulo(20000), series_mm(fim=date(2026, 11, 10)))[0]["situacao"] == "antigo"
+    assert avaliar(titulo(20000), {"CDI": {}})[0]["situacao"] == "sem_calculo"
+
+
+def test_marcacao_etf_soma_os_aportes_e_desconta_a_venda():
+    def compra(i, tipo, quando, qtd, preco):
+        return {"id": i, "tipo": tipo, "data": quando, "quantidade": qtd, "preco": preco, "valor": qtd * preco}
+    etf = {"type": "EQUITY", "code": "NB1011", "name": "NB1011", "status": "ACTIVE", "quantity": 100, "value": 11, "balance": 1100,
+           "date": "2026-12-01T03:00:00Z", "negociacoes": [compra("a", "BUY", "2026-02-02", 100, 10), compra("b", "BUY", "2026-06-01", 100, 10.5),
+                                                          compra("c", "SELL", "2026-08-03", 100, 11)]}
+    x = avaliar(etf, cotacoes={"NB1011": {"preco": 12, "hora": "2026-12-02T10:00"}})[0]
+    cdi = {"indice": "CDI", "pct": 100, "fixa": 0}
+    f = [marcacao.fator(cdi, series_mm(), d, date(2026, 12, 2)) for d in (date(2026, 2, 2), date(2026, 6, 1))]
+    assert (x["valor"], x["aplicado"], x["referencia"]) == (1200, 1025, "CDI")
+    assert x["valor_esperado"] == pytest.approx(500 * f[0] + 525 * f[1], abs=.02)
+    assert avaliar({**etf, "quantity": 101})[0]["aplicado"] == pytest.approx(1035.25)  # uma cota sem compra registrada
+    assert avaliar({**etf, "quantity": 150})[0]["situacao"] == "sem_calculo"
+    assert avaliar({**etf, "code": "HGLG11", "subtype": "REAL_ESTATE_FUND"}) == []
+
+
+def test_marcacao_fundo_usa_o_debito_da_conta():
+    fundo = {"type": "MUTUAL_FUND", "code": "11.222.333/0001-44", "name": "Fundo Infra", "status": "ACTIVE", "amount": 5100,
+             "balance": 5080, "date": "2026-12-01T03:00:00Z"}
+    conta = {"type": "BANK", "transactions": [{"date": "2026-10-01T12:00:00Z", "amount": -5000, "category": "Investments",
+                                               "description": "AQUISICAO DE COTAS NO FUNDO X"}]}
+    classes = {"classe_por_ticker": {"11.222.333/0001-44": "Renda Fixa"}}
+    x = avaliar(fundo, contas=[conta], **classes)[0]
+    assert (x["valor"], x["aplicado"], x["desde_aporte"]) == (5100, 5000, date(2026, 10, 1))
+    assert avaliar(fundo, **classes)[0]["situacao"] == "sem_calculo"
+
+
+def test_marcacao_um_aviso_por_oportunidade():
+    def item(pct, situacao):
+        return [{"chave": "A", "pct": pct, "situacao": situacao}]
+    dias = [date(2026, 12, d) for d in range(1, 7)]
+    a = marcacao.acompanhar(item(.25, "oportunidade"), {}, .2, dias[0])
+    a = marcacao.acompanhar(item(.17, "acima"), a, .2, dias[1])          # dentro da folga: segue aberta
+    a = marcacao.acompanhar(item(.21, "oportunidade"), a, .2, dias[2])
+    assert a == {"A": "2026-12-01"}
+    a = marcacao.acompanhar(item(.10, "acima"), a, .2, dias[3])
+    assert a == {}
+    assert marcacao.acompanhar(item(.30, "oportunidade"), a, .2, dias[4]) == {"A": "2026-12-05"}
+
+
+def test_marcacao_no_painel_e_sem_o_banco_central(client, tmp_path):
+    hoje = datetime.now(pluggy.FUSO).date()
+    inv = titulo(10900, purchaseDate=f"{hoje - timedelta(days=120)}T03:00:00Z", date=f"{hoje}T03:00:00Z")
+    dados = raw()
+    dados["items"][0]["investments"].append(inv)
+    pluggy.gravar(pluggy.arquivo_dados(), dados)
+
+    def baixar(url):
+        if ".433/" in url:
+            return [{"data": "01/01/2026", "valor": "0.5"}]
+        return [{"data": f"{hoje - timedelta(days=n):%d/%m/%Y}", "valor": "0.05"} for n in range(400, 0, -1)
+                if (hoje - timedelta(days=n)).weekday() < 5]
+    marcacao.atualizar(dados, CFG, {}, hoje, baixar)
+    x = marcacao.painel(dados, CFG, {}, hoje)["itens"][0]
+    assert (x["situacao"], x["aviso_desde"]) == ("oportunidade", hoje)
+    marcacao.atualizar(dados, CFG, {}, hoje)  # sem rede: valem os índices guardados
+    assert marcacao.painel(dados, CFG, {}, hoje)["itens"][0]["aviso_desde"] == hoje
+    entrar(client)
+    html = client.get("/").get_data(as_text=True)
+    assert "Marcação a mercado" in html and "passou de 20%" in html and "<dt>Esperado</dt>" in html
+
+
+def test_marcacao_regras_validadas():
+    assert carteira.validar_config({**CFG, "marcacao": {"limite": .3}}) is None
+    assert "marcacao" in carteira.validar_config({**CFG, "marcacao": {"limite": 0}})
+    assert "marcacao" in carteira.validar_config({**CFG, "marcacao": {"outro": 1}})

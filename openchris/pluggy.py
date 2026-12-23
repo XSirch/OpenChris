@@ -211,6 +211,11 @@ def atualizar():
                 custos.reconciliar(raw, carteira.carregar_config(), datetime.now(FUSO).date())
             except Exception:
                 log.exception("preco_medio_falhou")
+            from . import cotacoes, marcacao  # acompanhamento diário da marcação a mercado
+            try:
+                marcacao.atualizar(raw, carteira.carregar_config(), cotacoes.carregar(), datetime.now(FUSO).date())
+            except Exception:
+                log.exception("marcacao_falhou")
         except Exception as falha:  # rede, credencial ou resposta inesperada: o painel mantém os dados antigos
             erro = str(falha) if isinstance(falha, RuntimeError) else f"Falha ao consultar a Pluggy ({type(falha).__name__})."
             log.error("atualizacao_falhou motivo=%s", erro)

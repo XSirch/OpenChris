@@ -15,6 +15,7 @@ O painel é um site em Python (Flask), sem banco de dados, protegido por senha, 
 - **Aporte do mês:** divide um valor pela carteira inteira. Primeiro completa a reserva de emergência; o resto vai para as classes mais abaixo da meta, sem vender nada (a que mais falta recebe primeiro, até ficar tão perto da meta quanto a seguinte). A parte da renda fixa sai dividida por indexador, e a de Ações Nacionais vira as compras da aba Ações. Classes em `aporte.fora` não recebem.
 - **Avisos:** entre eles, compras e vendas que a Pluggy trouxe com o preço de fechamento, a confirmar pelo extrato de negociação da B3.
 - **Reserva de emergência:** quanto já existe contra o valor-alvo.
+- **Marcação a mercado:** valor de hoje contra o valor esperado desde o aporte, todos os dias, para títulos com taxa contratada (Tesouro Direto, debêntures, CRI e CRA) e para fundos e ETFs de renda fixa, estes contra o CDI. Avisa quando o rendimento passa 20% do esperado, com pelo menos 30 dias de aplicação e ganho extra de 1% do aplicado (`marcacao` em `carteira.json`: `limite`, `dias_minimos`, `ganho_minimo`). CDB, LCI e LCA ficam fora, porque o banco informa o saldo pela curva. Os índices vêm do Banco Central (séries 11, 12 e 433). O app Android notifica uma vez por oportunidade.
 
 ### Posições (`/posicoes`)
 

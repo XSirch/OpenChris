@@ -17,10 +17,10 @@ from markupsafe import Markup
 from flask import Flask, Response, abort, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import acoes, aportes, carteira, comparativo, cotacoes, custos, imposto, pluggy
+from . import acoes, aportes, carteira, comparativo, cotacoes, custos, imposto, marcacao, pluggy
 from .aporte import calcular as calcular_aporte
 
-VERSAO = "painel-24"
+VERSAO = "painel-25"
 TICKER = re.compile(r"[A-Z]{4}\d{1,2}")
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 ABAS = {"visao": ("/", "Visão geral"), "posicoes": ("/posicoes", "Posições"), "movimento": ("/movimento", "Movimento"),
@@ -290,7 +290,7 @@ def create_app(config=None):
             cotacoes.completar(set(acoes.lista(carteira.carregar_config())))  # ações do alvo que você ainda não tem
         except Exception:
             app.logger.exception("cotacoes_acoes_falharam")
-        estado = [arquivo, local, cotacoes.arquivo(), imposto.arquivo(), custos.arquivo()]
+        estado = [arquivo, local, cotacoes.arquivo(), imposto.arquivo(), custos.arquivo(), marcacao.arquivo()]
         marca = tuple(f.stat().st_mtime_ns if f.exists() else 0 for f in estado) + (datetime.now(pluggy.FUSO).date(),)
         if cache.get("marca") != marca:
             raw, cfg = json.loads(arquivo.read_text(encoding="utf-8")), carteira.carregar_config()
@@ -301,6 +301,11 @@ def create_app(config=None):
             p["aportes"] = aportes.listar(raw, cfg, livro, marca[-1])
             p["avisos"] = p["avisos"] + custos.avisos(livro)
             p["imposto"] = imposto.calcular(imposto.carregar(), cfg, raw, marca[-1])
+            try:
+                p["marcacao"] = marcacao.painel(raw, cfg, cotacoes.carregar(), marca[-1])
+            except Exception:  # o card some, o resto do painel continua
+                app.logger.exception("marcacao_falhou")
+                p["marcacao"] = None
             p["acoes"] = plano_acoes(p, cfg, marca[-1])
             if p["acoes"]:
                 p["avisos"] = p["avisos"] + p["acoes"]["avisos"]

@@ -85,6 +85,13 @@ def validar_config(cfg):
         erro = validar_pesos(acoes_cfg)
         if erro:
             return erro
+    marcacao = cfg.get("marcacao")
+    if marcacao is not None:
+        if not isinstance(marcacao, dict) or set(marcacao) - {"limite", "dias_minimos", "ganho_minimo"}:
+            return "marcacao aceita só limite, dias_minimos e ganho_minimo."
+        for k, v in marcacao.items():
+            if not isinstance(v, (int, float)) or isinstance(v, bool) or v < 0 or (k == "limite" and v == 0):
+                return f"marcacao.{k} precisa ser um número positivo."
     for t, n in (cfg.get("notas_auvp") or {}).items():
         if not isinstance(n, (int, float)) or isinstance(n, bool):
             return f"A nota de {t} não é um número."

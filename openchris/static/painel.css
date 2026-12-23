@@ -122,6 +122,17 @@ main > * { animation: entra var(--dur-long) var(--ease-out) both; }
 .indicadores.em-linha dd { text-align: left; font-size: var(--text-md); margin-top: var(--space-3xs); }
 
 /* emergency reserve: ring by holding, the empty arc is what is missing */
+.marcacao { display: grid; margin: var(--space-sm) 0 0; padding: 0; list-style: none; }
+.marcacao li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs) var(--space-md); align-items: center; padding: var(--space-md) 0; border-top: 1px solid var(--color-rule); }
+.marcacao li:first-child { border-top: 0; }
+.marcacao li.oportunidade { border: 1px solid var(--color-accent); border-radius: 14px; padding: var(--space-md); margin-bottom: var(--space-xs); }
+.marcacao li.oportunidade + li { border-top: 0; }
+.mm-nome b { font-weight: 600; } .mm-nome small { display: block; font-size: var(--text-xs); color: var(--color-muted); }
+.marcacao dl { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-sm); margin: 0; }
+.marcacao dt { font-size: var(--text-xs); color: var(--color-muted); }
+.marcacao dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.marcacao p { grid-column: 1 / -1; margin: 0; font-size: var(--text-xs); color: var(--color-ink-2); }
+@media (max-width: 420px) { .marcacao dl { gap: var(--space-xs); } .marcacao dd { font-size: 0.8125rem; letter-spacing: -0.02em; } }
 .reserva-topo { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: var(--space-md); align-items: center; margin-top: var(--space-md); }
 .anel { position: relative; }
 .anel svg { width: 100%; transform: rotate(-90deg); }
