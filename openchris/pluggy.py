@@ -138,6 +138,7 @@ def buscar_negociacoes(chave, investimentos, anteriores, desde):
             log.warning("negociacoes_falharam motivo=%s", type(falha).__name__)
             inv["negociacoes"] = antes.get("negociacoes", [])
         inv["_refletida"] = carteira.refletida_ate(inv, antes)
+        inv["_mudou"] = not antes or inv.get("quantity") != antes.get("quantity") or antes.get("_mudou", False)
 
     with ThreadPoolExecutor(max_workers=6) as grupo:
         list(grupo.map(uma, investimentos))

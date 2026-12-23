@@ -20,7 +20,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from . import acoes, aportes, carteira, comparativo, cotacoes, custos, imposto, pluggy
 from .aporte import calcular as calcular_aporte
 
-VERSAO = "painel-19"
+VERSAO = "painel-20"
 TICKER = re.compile(r"[A-Z]{4}\d{1,2}")
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 ABAS = {"visao": ("/", "Visão geral"), "posicoes": ("/posicoes", "Posições"), "movimento": ("/movimento", "Movimento"),

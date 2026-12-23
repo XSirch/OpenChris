@@ -775,3 +775,26 @@ def test_aportes_no_site_e_no_app(client, tmp_path):
     entrar(client)
     pagina = client.get("/movimento").get_data(as_text=True)
     assert "Últimos aportes" in pagina and '<b><span class="din">R$ 250,00</span></b>' in pagina
+
+
+def test_venda_total_no_dia_da_posicao_parada(tmp_path, monkeypatch):
+    from openchris import custos, imposto
+    monkeypatch.setenv("OPENCHRIS_STATE", str(tmp_path))
+    venda = neg("v", "SELL", "2026-12-04", 100, 24)
+    assert cotas(raw_negociado(venda, _mudou=False))[0] == 0
+    assert cotas(raw_negociado(venda, _mudou=True))[0] == 100  # eram 200 e a posição já reflete a venda de metade
+    assert cotas(raw_negociado(neg("v", "SELL", "2026-12-04", 40, 24), _mudou=False))[0] == 100  # parcial: não dá para saber
+    custos.reconciliar(raw_negociado(), SEM_PENDENTE, date(2026, 12, 9))
+    for dados in (raw_negociado(venda, _mudou=False), raw_negociado(venda, quantity=0, balance=0, status="TOTAL_WITHDRAWAL")):
+        custos.reconciliar(dados, SEM_PENDENTE, date(2026, 12, 22))  # a segunda leitura não repete a venda
+        assert [(v["data"], v["preco"], v["quantidade"], v["estimado"]) for v in imposto.carregar()] == [("2026-12-04", 24, 100, False)]
+
+
+def test_leitura_marca_quantidade_que_mudou(monkeypatch):
+    monkeypatch.setattr(pluggy, "paginas", lambda *a, **k: [])
+    def marca(qtd, antes):
+        inv = {"id": "g", "status": "ACTIVE", "quantity": qtd, "date": "2026-12-04"}
+        pluggy.buscar_negociacoes("k", [inv], {"g": antes} if antes else {}, "2026-01-01")
+        return inv["_mudou"]
+    antes = {"quantity": 16, "date": "2026-12-04"}
+    assert (marca(16, antes), marca(8, antes), marca(16, None), marca(16, {**antes, "_mudou": True})) == (False, True, True, True)

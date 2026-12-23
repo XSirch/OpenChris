@@ -267,10 +267,14 @@ def aplicar_negociacoes(raw):
                 continue
             # Dez dias depois do pregão, a posição da corretora já é a verdade
             novas = [n for n in negociacoes(inv) if n["data"] > refletida and n["data"] > posicao - timedelta(days=10)]
+            atual = num(inv.get("quantity")) or 0
+            # Venda de todas as cotas no próprio dia de uma posição que não mudou desde então: já não há cotas
+            do_dia = [n for n in negociacoes(inv) if n["data"] == refletida and n["data"] > posicao - timedelta(days=10)]
+            if atual and inv.get("_mudou") is False and abs(sum(com_sinal(n) for n in do_dia) + atual) < 1e-9:
+                novas = do_dia + novas
             delta = sum(com_sinal(n) for n in novas)
             if abs(delta) < 1e-9:
                 continue
-            atual = num(inv.get("quantity")) or 0
             unitario = num(inv.get("value")) or ((num(inv.get("balance")) or 0) / atual if atual else novas[-1]["preco"])
             resta = max(atual + delta, 0)
             inv["quantity"], inv["balance"] = resta, round(resta * unitario, 2)
