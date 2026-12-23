@@ -72,12 +72,12 @@
     <h2 id="t-reserva">Reserva de emergência</h2>
     {% set r = p.reserva %}{% set passo = namespace(ate=0) %}{% set tons = ['#8b7cff', '#ffc53d', '#4d8dff', '#ff6fb5', '#2ed3a0', '#ff8a4c', '#9aa3b2'] %}
     <div class="reserva-topo">
-      <div class="anel" role="img" aria-label="{{ r.pct|pct }} da meta da reserva">
+      <div class="anel" role="img" aria-label="{{ r.pct|pct(2) }} da meta da reserva">
         <svg viewBox="0 0 120 120" aria-hidden="true">
           <circle class="anel-fundo" cx="60" cy="60" r="50" pathLength="100"/>
           {% for o in r.onde %}<circle class="anel-parte" cx="60" cy="60" r="50" pathLength="100" style="--cor:{{ tons[loop.index0 % tons|length] }}" stroke-dasharray="{{ '%.3f'|format([o.pct * 100 - (0.8 if r.onde|length > 1 else 0), 0.4]|max) }} 100" stroke-dashoffset="{{ '%.3f'|format(-passo.ate) }}"/>{% set passo.ate = passo.ate + o.pct * 100 %}{% endfor %}
         </svg>
-        <p><b>{{ r.pct|pct }}</b>da meta</p>
+        <p><b>{{ r.pct|pct(2) }}</b>da meta</p>
       </div>
       <dl class="reserva-nums">
         <div><dt>Tem</dt><dd>{{ r.valor|din }}</dd></div>
@@ -88,7 +88,7 @@
     {% if r.onde %}
     <h3>Onde está</h3>
     <ul class="reserva-onde">
-      {% for o in r.onde %}<li style="--cor:{{ tons[loop.index0 % tons|length] }}"><span>{{ o.nome }}<small>{{ o.instituicao }}{% if o.papeis > 1 %}, {{ o.papeis }} aplicações{% endif %}</small></span><b>{{ o.valor|din }}</b><em>{{ (o.valor / r.valor)|pct(0) }}</em></li>{% endfor %}
+      {% for o in r.onde %}<li style="--cor:{{ tons[loop.index0 % tons|length] }}"><span>{{ o.nome }}<small>{{ o.instituicao }}{% if o.papeis > 1 %}, {{ o.papeis }} aplicações{% endif %}</small></span><b>{{ o.valor|din }}</b><em>{{ (o.valor / r.valor)|pct(2) }}</em></li>{% endfor %}
     </ul>
     {% endif %}
   </section>
